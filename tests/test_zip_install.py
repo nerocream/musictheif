@@ -48,6 +48,16 @@ class Downloads(unittest.TestCase):
             self.assertTrue((cache / 'unrelated.zip').exists())
             self.assertFalse((cache / 'duet.zip').exists())
 
+    def test_bilibili_install_uses_only_the_pinned_downloader_and_shared_ffmpeg(self):
+        self.assertEqual(components.GROUPS['links'], ('yt_dlp',))
+        self.assertIn('ffmpeg', components.GROUPS['audio'])
+        self.assertEqual({k for group in components.GROUPS.values() for k in group},
+                         set(components.MANIFEST))
+        tool = components.MANIFEST['yt_dlp']
+        self.assertEqual(components.DOWNLOADS[tool['path']]['hash'], tool['sha256'])
+        self.assertFalse(any(path.lower().endswith(('/deno.zip', '/deno.exe'))
+                             for path in components.DOWNLOADS))
+
     def test_zip_bootstrap_does_not_require_a_git_checkout(self):
         files = setup.sources(setup.SOURCE)
         self.assertIn('scripts/start_windows.py', files)

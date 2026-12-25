@@ -5,11 +5,6 @@
     "file": "tools/yt-dlp.exe"
   },
   {
-    "hash": "a450f28de01bcad49005eb4a1963883e871c19a0a1f642292882e5d079f3482d",
-    "url": "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-pc-windows-msvc.zip",
-    "file": "tools/vision-download/deno.zip"
-  },
-  {
     "hash": "fd5bc1b93857e5874250c26ea7800e023fca5880cd0babd001fec3594c23ceb4",
     "url": "https://codeload.github.com/Timbermorph/PianoVid-R/zip/3bf0c7ad8dffcc29c77d8d21b24b44de633fb0f2",
     "file": "tools/vision-download/pianovid.zip"

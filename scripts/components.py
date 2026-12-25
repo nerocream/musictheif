@@ -27,7 +27,7 @@ GROUPS = {
     'playback': ('piano',),
     'sheet': ('homr',),
     'hands': ('pianolite_code', 'keynet', 'pianolite', 'mediapipe'),
-    'links': ('yt_dlp', 'deno'),
+    'links': ('yt_dlp',),
 }
 WHEELS = {
     'homr': ('homr/1.0.0', 'homr-1.0.0-py3-none-any.whl',
@@ -201,8 +201,6 @@ def prepare(key, name, digest):
     elif key == 'piano':
         url = 'https://github.com/FluidSynth/fluidsynth/releases/download/v2.6.4/' + FLUID
         unpack(fetch(url, CACHE / FLUID, FLUID_HASH), 'bin/' + path.name, path, digest)
-    elif key == 'deno':
-        unpack(download('tools/vision-download/deno.zip'), 'deno.exe', path, digest)
     elif key == 'pianolite_code':
         unpack(download('tools/vision-download/pianovid.zip'),
                path.relative_to(ROOT / MANIFEST[key]['directory']).as_posix(), path, digest)

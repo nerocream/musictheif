@@ -116,6 +116,29 @@ class Decoder:
         return calculated
 
 
+def _batched_attention(layer, query, key=None, value=None):
+    """Fold only the independent piano grid and batch axes into SDPA's batch.
+
+    The pinned model usually sends [batch, grid, sequence, features]. Its
+    five-axis attention falls back to materializing every attention matrix.
+    Keep the projections and precision, and let torch tile the four-axis form.
+    """
+    import torch
+    k = query if key is None else key
+    v = k if value is None else value
+    if (torch.is_grad_enabled() or layer.training or query.ndim!=4
+            or k.ndim!=4 or v.ndim!=4 or query.shape[:2]!=k.shape[:2]
+            or k.shape[:3]!=v.shape[:3] or query.dtype!=torch.float32):
+        return type(layer).forward(layer,query,key,value)
+    def project(x,weight):
+        a=(x @ weight).unflatten(-1,(layer.num_heads,layer.head_dim))
+        return a.transpose(-2,-3).flatten(0,1)
+    out=torch.nn.functional.scaled_dot_product_attention(
+        project(query,layer.q_proj_weight),project(k,layer.k_proj_weight),
+        project(v,layer.v_proj_weight))
+    return layer.out_proj(out.transpose(-2,-3).reshape(*query.shape[:-1],-1))
+
+
 class _Silence:
     """The pinned network has empty paths at all starts on digital silence."""
     def __init__(self,count):
@@ -149,7 +172,7 @@ class Intervals:
 def accelerated(net,metrics=None):
     """Adapt only the pinned inference instance. Undo all overrides on exit."""
     import torch
-    from transkun.LayersTransformer import ScaledInnerProductIntervalScorer
+    from transkun.LayersTransformer import ScaledInnerProductIntervalScorer, MultiHeadAttentionKernel
     if (net.training or not getattr(net,'useInnerProductScorer',False) or
             type(net.scorer) is not ScaledInnerProductIntervalScorer or
             net.scorer.lengthScaling!='linear' or
@@ -172,9 +195,17 @@ def accelerated(net,metrics=None):
     net.backbone.useGradientCheckpoint=False
     net.scorer.forward=MethodType(score_intervals,net.scorer)
     net.processFramesBatch=process
+    attention=[]
     try:
+        for layer in net.modules() if hasattr(net,'modules') else ():
+            if (type(layer) is MultiHeadAttentionKernel and layer.kernel is None
+                    and 'forward' not in vars(layer) and not layer.training):
+                layer.forward=MethodType(_batched_attention,layer)
+                attention.append(layer)
         yield
     finally:
+        for layer in attention:
+            del layer.forward
         del net.processFramesBatch
         del net.scorer.forward
         net.backbone.useGradientCheckpoint=checkpoint

@@ -83,6 +83,8 @@ if ($job.ExitCode -ne 0) { throw "MSI exit code $($job.ExitCode)" }
 
 ## 4. 运行与验证
 
+轻量回归测试中的二进制隐私扫描需要 [ripgrep](https://github.com/BurntSushi/ripgrep/releases/tag/15.1.0)。下载 Windows x64 MSVC 压缩包，解压后将含有 `rg.exe` 的目录加入 PATH，在 PowerShell 中执行 `rg --version` 确认。只做制谱或运行 `scripts/check_source.py` 时不需要安装它。仅跑轻量测试所需的 Python 依赖和上游校验值可在 [Windows 检查配置](../.github/workflows/check.yml) 中查看。
+
 ```powershell
 # 源码检查使用 Git 的暂存区和工作树，不需要模型或第三方 Python 包。
 & $py -I -B scripts/check_source.py

@@ -4,7 +4,7 @@
 
 ## 本地检查
 
-在仓库根目录的 PowerShell 中运行以下命令。脚本使用当前虚拟环境，快速测试只会访问本机模拟服务。
+在仓库根目录的 PowerShell 中运行以下命令。请先按[开发环境说明](docs/DEVELOPMENT.md)准备 Python 依赖和 ripgrep。脚本使用当前虚拟环境，快速测试只会访问本机模拟服务。
 
 ```powershell
 .\.venv\Scripts\python.exe -B scripts/smoke.py

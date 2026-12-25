@@ -1,0 +1,40 @@
+name: Source and offline tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check source and tracked files
+        run: python -I -B scripts/check_source.py
+      - name: Prepare ripgrep for binary privacy tests
+        shell: pwsh
+        run: |
+          $name = 'ripgrep-15.1.0-x86_64-pc-windows-msvc'
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest "https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/$name.zip" -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '124510b94b6baa3380d051fdf4650eaa80a302c876d611e9dba0b2e18d87493a') {
+            throw 'ripgrep checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $env:RUNNER_TEMP
+          $bin = Join-Path $env:RUNNER_TEMP $name
+          & (Join-Path $bin 'rg.exe') --version
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $bin
+      - name: Install lightweight test dependencies
+        run: python -m pip install mido==1.3.3 numpy==1.26.4 scipy==1.15.3 opencv-python-headless==4.11.0.86 PyYAML==6.0.5 Pillow==13.0.0
+      - name: Run tests without media, credentials or models
+        run: python -E -s -B -X utf8 scripts/smoke.py

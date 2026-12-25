@@ -24,11 +24,24 @@ def _patch_holds(root,staves):
     count=0
     for i,m in enumerate(bars):
         known=m.findall('.//fermata')
-        if not known or not all(f.get('id','').startswith(MEASURED) for f in known):continue
-        if i==len(bars)-1 and any(not n.get('id','').startswith(RELEASE)
+        if not known:continue
+        if i==len(bars)-1 and any(n.find('grace') is None and not n.get('id','').startswith(RELEASE)
                                    for n in m.iterfind('.//note[@release]')):continue
         native=[f for staff in staves for f in staff[i].findall('.//Fermata')]
         if len(known)!=len(native):continue
+        if not all(f.get('id','').startswith(MEASURED) for f in known):
+            # A measured inner hold and a printed terminal fermata can
+            # belong to opposite staves. Leave ambiguous mappings alone.
+            marks=defaultdict(list)
+            for note in m.findall('note'):
+                marks[note.findtext('staff','1')].extend(note.findall('notations/fermata'))
+            if sum(map(len,marks.values()))!=len(known):continue
+            native=[]
+            for j,staff in enumerate(staves,1):
+                tags=marks[str(j)]
+                found=staff[i].findall('.//Fermata')
+                if len(tags)==len(found)==1 and tags[0].get('id','').startswith(MEASURED):
+                    native.extend(found)
         for f in native:
             value=f.find('timeStretch')
             if value is not None and value.text not in ('2','2.0'):continue
@@ -96,6 +109,49 @@ def _gliss(chord,group,staff,written):
     return True
 
 
+def _reattack(doc,grace,chord,staff,target,written):
+    """Translate a measured acciaccatura across a possible change of tempo."""
+    from .reattack import PREFIX as REATTACK
+    if (not grace.elem.get('id','').startswith(REATTACK)
+            or grace.elem.find("grace[@slash='yes']") is None
+            or grace.elem.findtext('type')!='eighth' or grace.length
+            or grace.midi not in {n.midi for n in chord}):return
+    head=chord[0]
+    if (grace.staff,grace.voice,grace.start)!=(head.staff,head.voice,head.start):return
+    # Only the single app-created grace directly preceding this chord in
+    # the same voice may have its imported, default zero event adjusted.
+    pairs=[a for v in staff.findall('voice') for a,b in zip(v,v[1:]) if b is target]
+    if len(pairs)!=1:return
+    g=pairs[0]
+    if (g.tag!='Chord' or g.find('acciaccatura') is None or g.findtext('durationType')!='eighth'
+            or len(g.findall('Note'))!=1 or g.findtext('Note/pitch')!=str(written[grace.uid])):return
+    note=g.find('Note')
+    events=note.find('Events')
+    if events is not None and (len(events)!=1 or events.findtext('Event/len')!='0'
+                               or events.findtext('Event/ontime','0')!='0'):return
+    ctx=doc.contexts[head.bar]
+    rate=next(pt[2] for pt in reversed(ctx.clock) if pt[0]<=head.start)
+    try:
+        a,b=(float(grace.elem.get(k,''))*rate for k in ('attack','release'))
+    except ValueError:return
+    if not (-.20<=a<0 and .02<=b-a<=.2):return
+    def position(delta):
+        seconds=ctx.elapsed(head.start)+delta
+        tick,at,step=next((pt for pt in reversed(ctx.clock) if pt[1]<=seconds),ctx.clock[0])
+        return tick+(seconds-at)/step-head.start
+    # MuseScore's grace event starts one written eighth before the beat,
+    # but is expressed in thousandths of the following chord's length.
+    start,end=position(a),position(b)
+    on=round(1000*(ctx.divisions/2+start)/head.length)
+    length=round(1000*(end-start)/head.length)
+    if not (0<on<1000 and length>0 and head.start+start>=0):return
+    if events is None:events=ET.SubElement(note,'Events')
+    else:events.clear()
+    event=ET.SubElement(events,'Event')
+    ET.SubElement(event,'ontime').text=str(on)
+    ET.SubElement(event,'len').text=str(length)
+
+
 def _patch_chords(root,staves):
     if (root.find('.//note[@attack]') is None and root.find('.//note[@release]') is None
             and root.find('.//glissando') is None):return 0
@@ -106,6 +162,7 @@ def _patch_chords(root,staves):
     if any(len(s)!=len(doc.bars) for s in staves):return 0
     for i,group in enumerate(doc.by_bar):
         chords=defaultdict(list)
+        graces={n.uid+1:n for n in group if not n.rest and n.elem.find('grace') is not None}
         for n in group:
             if not n.rest:chords[n.anchor].append(n)
         for chord in chords.values():
@@ -139,6 +196,9 @@ def _patch_chords(root,staves):
                 if not -950<=delay<=820:break
                 edits.append((note,n,delay))
             if len(edits)!=len(chord):continue
+            prior=graces.get(chord[0].uid)
+            if prior:
+                _reattack(doc,prior,chord,staves[staff-1][i],hits[0],written)
             for note,n,delay in edits:
                 event=ET.SubElement(ET.SubElement(note,'Events'),'Event')
                 ET.SubElement(event,'ontime').text=str(delay)

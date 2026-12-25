@@ -1,0 +1,25 @@
+{product} {version} · Windows x64
+
+适用系统
+Windows 10 或 11，64 位。建议安装前预留 4 GB 可用空间。安装程序未做代码签名。可以使用 SHA256.txt 检查文件完整性，请从可信渠道获取。
+
+初次使用
+运行同目录中的安装程序，安装后从开始菜单打开{product}。模型、Python 和 MuseScore 已随程序提供，使用 CPU 在本机处理。首次打开曲库为空。升级安装会保留同一账户已有的独立版数据。重新安装前请先关闭正在运行的旧版本。
+
+本版变化
+安装包已精简。安装时自动还原并核对离线模型，不改动模型精度，无需另行下载。安装期间系统临时目录建议留出 1 GB 可用空间。
+支持文件压缩的 NTFS 磁盘会自动压缩部分程序文件。实际占用因系统而异。若要跳过此步骤，可在安装命令后加 /COMPACT=0。
+改善安装路径含较多中文字符时的 MuseScore 导出和打开兼容性。
+支持从钢琴录音、视频、MIDI、数字五线谱 PDF 和 MusicXML 制谱。导入选项中可关闭指法。识别结果建议对照原曲复核。
+
+本地数据与联网
+全新安装默认关闭云端辅助，未预置个人密钥、接口配置、模型选择或曲库。默认保存位置可在导入选项中修改。卸载前可自行备份需要保留的乐谱。
+导入在线链接会连接相应平台。链接任务结束后清理临时媒体，用户选择的本地文件会保留。结果中可保留用于复核的画面、标题和来源信息。分享作品前请检查谱头、元数据和画面内容。
+云端辅助可选。启用后会按配置向所选服务发送所需图像或乐谱片段，可能产生费用。密钥保存在本机 Windows 凭据管理器中。
+
+组件许可
+本版含仅限非商业研究的模型。请只处理有权使用的素材。各组件按各自许可提供，详见安装目录中的 packaging/NOTICE.txt、licenses 和 models。
+DuET 模型  https://huggingface.co/Wayne42/DuET
+PianoLite  https://github.com/Timbermorph/PianoVid-R
+Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0
+homr model weights by the homr contributors, licensed under CC BY-SA 4.0

@@ -20,7 +20,7 @@ def check(args,tmp):
     from pipeline import process,retry_vision
     from fingering.review import read_json
     from reuse import _success
-    url='https://www.youtube.com/watch?v=TestId00003'
+    url='https://www.bilibili.com/video/BV1Test00003/?p=1'
     downloaded=[]
     def fetch(value,log,root,*,audio_only=False):
         assert value==url
@@ -33,7 +33,7 @@ def check(args,tmp):
         else:
             shutil.copyfile(sample,clip)
         downloaded.append((audio_only,clip))
-        return clip,dict(method='download',site='YouTube',id='TestId00003',url=url,
+        return clip,dict(method='download',site='B站',id='BV1Test00003-P1',url=url,
                          title='练习曲',sha256=fingerprint(clip))
 
     def verify(folder):

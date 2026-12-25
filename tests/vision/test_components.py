@@ -26,21 +26,20 @@ from vision.pianolite import windows,predict,valid_ranges
 
 
 class Links(unittest.TestCase):
-    def test_youtube(self):
-        for u in ['youtu.be/TestId00001?si=secret','m.youtube.com/watch?v=TestId00001&list=PL8',
-                  'www.youtube.com/shorts/TestId00001?t=20','www.youtube.com/embed/TestId00001']:
-            link=links.parse('https://'+u)
-            self.assertEqual(link.url,'https://www.youtube.com/watch?v=TestId00001')
-        self.assertIn('登录',links._explain('YouTube','Sign in to confirm you are not a bot'))
-        self.assertNotIn('cookies',links._explain('YouTube','Sign in to confirm --cookies-from-browser'))
+    def test_platform_boundary(self):
+        for url in ('https://www.youtube.com/watch?v=TestId00001', 'youtu.be/TestId00001',
+                    'https://www.youtube.com/shorts/TestId00001', 'https://example.invalid/film'):
+            with self.subTest(url=url),self.assertRaisesRegex(ValueError, 'B 站'):
+                links.parse(url)
+        self.assertIn('登录',links._explain('B站','Sign in to confirm'))
+        self.assertNotIn('cookies',links._explain('B站','Sign in to confirm --cookies-from-browser'))
 
     def test_bili(self):
         x=links.parse('【钢琴曲】 https://m.bilibili.com/video/BV1Test00005?p=3&spm_id_from=xxx')
         self.assertEqual(x.url,'https://www.bilibili.com/video/BV1Test00005/?p=3')
         self.assertEqual(links.parse('http://bilibili.com/video/av1234').key,'av1234-P1')
         self.assertEqual(links.parse('www.bilibili.com/video/BV1Test00005/?p=3').url,x.url)
-        self.assertEqual(links.parse('youtu.be/TestId00001').key,'TestId00001')
-        self.assertIn('403',links._explain('YouTube','HTTP Error 403: Forbidden'))
+        self.assertIn('403',links._explain('B站','HTTP Error 403: Forbidden'))
         self.assertEqual(links.parse('【分享】 https://b23.tv/abcde1234？').site,'B站短链')
         # URL policy can be tested before the external tools are downloaded.
         with patch.object(links, 'executable', side_effect=lambda name: ROOT/'tools'/(name+'.exe')):
@@ -51,15 +50,15 @@ class Links(unittest.TestCase):
         self.assertIn('--ignore-config',args)
 
     def test_reject(self):
-        for u in ['https://www.youtube.com/playlist?list=888','https://youtu.be@localhost/TestId00001',
+        for u in ['https://space.bilibili.com/1','https://b23.tv@localhost/TestId00001',
                   'file:///C:/x','https://evil.example/video/BV1Test00005/',
-                  'https://youtube.com.evil.example/watch?v=TestId00001',
-                  'https://127.0.0.1','https://youtu.be:42/TestId00001',
-                  'https://b23.tv/foo https://youtu.be/TestId00001',
+                  'https://bilibili.com.evil.example/video/BV1Test00001',
+                  'https://127.0.0.1','https://b23.tv:42/TestId00001',
+                  'https://b23.tv/foo https://b23.tv/bar',
                   'https://www.bilibili.com/video/BV1Test00005?p=0']:
             with self.subTest(url=u),self.assertRaises(ValueError): links.parse(u)
 
-    url='https://youtu.be/TestId00002'
+    url='https://www.bilibili.com/video/BV1Test00002/?p=1'
 
     def test_partial_and_interrupted_download(self):
         from sources import temporary_video

@@ -469,7 +469,7 @@ class Recent(QWidget):
         self.grid.setVisible(not listing and bool(self.tasks))
         self.table.setVisible(listing and bool(self.tasks))
         self.empty.setVisible(not self.tasks)
-        self.empty.setText('未找到匹配的乐谱。' if self.term else '选择文件或粘贴视频链接，开始制谱。')
+        self.empty.setText('未找到匹配的乐谱。' if self.term else '选择文件或粘贴 B 站视频链接，开始制谱。')
         if listing:
             rows=self.tasks[:5]
             fill_scores(self.table,rows)
@@ -511,15 +511,15 @@ class Home(QWidget):
         body.addSpacing(16)
         body.addWidget(divider())
         body.addSpacing(16)
-        self.link=textline('粘贴 B 站或 YouTube 视频链接')
+        self.link=textline('粘贴 B 站视频链接')
         self.link.setObjectName('link')
         self.link.setFixedHeight(44)
-        self.link.setAccessibleName('视频链接')
+        self.link.setAccessibleName('B 站视频链接')
         self.link.setAcceptDrops(False)
         self.link.returnPressed.connect(self.import_link)
         self.link_icon=self.link.addAction(icon('link'),QLineEdit.LeadingPosition)
         self.clip=self.link.addAction(icon('clip'),QLineEdit.TrailingPosition)
-        self.clip.setToolTip('从剪贴板粘贴链接')
+        self.clip.setToolTip('从剪贴板粘贴 B 站视频链接')
         self.clip.triggered.connect(self.paste)
         self.go=button('导入链接',self.import_link,'','enter','用这条视频链接制谱')
         self.go.setFixedSize(148,44)
@@ -701,7 +701,7 @@ class Home(QWidget):
         else:
             self.link.clear()
             self.go.setEnabled(False)
-            self.hint.setText('剪贴板中没有可用的 B 站或 YouTube 链接。')
+            self.hint.setText('剪贴板中没有可用的 B 站视频链接。')
         self.link.setFocus()
     def import_link(self):
         try:

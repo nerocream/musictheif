@@ -92,14 +92,14 @@ def run(opts,tmp):
     if 'video' in opts.modes:
         sample=files/'vision/samples/2024-04-08_22-49-18.mp4'
         original=fingerprint(sample)
-        link='https://www.youtube.com/watch?v=TestId00003'
+        link='https://www.bilibili.com/video/BV1Test00003/?p=1'
         copies=[]
         def fetch(url,notify,root):
             assert url==link
             clip=root/'local-clip.mp4'
             shutil.copyfile(sample,clip)
             copies.append(clip)
-            return clip,dict(method='download',site='YouTube',title='Local QA',id='TestId00003',
+            return clip,dict(method='download',site='B站',title='Local QA',id='BV1Test00003-P1',
                              url=link,sha256=original)
         with patch('pipeline.download',fetch):
             folder=transcribe(link)

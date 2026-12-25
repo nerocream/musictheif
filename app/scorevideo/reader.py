@@ -1,6 +1,9 @@
 """Local TrOMR adapter, invoked only for stable digital staves in a private process."""
-from copy import deepcopy
-from collections import Counter
+from contextlib import contextmanager
+from copy import copy,deepcopy
+from collections import Counter,deque
+from concurrent.futures import ThreadPoolExecutor
+from threading import local
 from hashlib import sha256
 from pathlib import Path
 import json
@@ -9,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 
 def _load():
-    from compute import threads
+    from compute import cores,threads
     from engine import bundle
     sys.path.insert(0, str(bundle('homr')))
     import cv2
@@ -20,7 +23,7 @@ def _load():
     class Session(ort.InferenceSession):
         def __init__(self, *args, **kwargs):
             opt=ort.SessionOptions()
-            opt.intra_op_num_threads=threads('cpu')
+            opt.intra_op_num_threads=4 if cores()>=16 else threads('cpu')
             opt.inter_op_num_threads=1
             opt.add_session_config_entry('session.intra_op.allow_spinning','0')
             kwargs.setdefault('sess_options',opt)
@@ -114,32 +117,118 @@ def _verify_meter(tokens,image,row,parser,config,meter):
         return tokens,meter
 
 
-def recognize(rows, report):
+class _StaffInference:
+    """Share immutable ONNX weights, never a session's mutable I/O binding."""
+    def __init__(self,model):
+        self.model=model
+        self.state=local()
+
+    def predict(self,image):
+        if not hasattr(self.state,'worker'):
+            worker=copy(self.model)
+            worker.encoder=copy(self.model.encoder)
+            worker.decoder=copy(self.model.decoder)
+            worker.encoder.io_binding=worker.encoder.encoder.io_binding()
+            worker.decoder.io_binding=worker.decoder.net.io_binding()
+            self.state.worker=worker
+        return self.state.worker.predict(image)
+
+
+@contextmanager
+def _workers(rows,config):
+    from compute import cores,memory_tight
+    if cores()<8 or sum(not row.get('cut') for row in rows)<3 or memory_tight(2048):
+        yield None
+        return
+    # Only this private reader process uses homr. Initialise its lazy
+    # singletons once, before the first independent staves enter inference.
+    try:
+        from homr import staff_parsing_tromr as tromr,number_recognition
+        previous=tromr.inference
+        model=previous if previous is not None else tromr.Staff2Score(config)
+        number_recognition._get_reader()
+        shared=_StaffInference(model)
+        pool=ThreadPoolExecutor(2,thread_name_prefix='staff')
+    except (ImportError,AttributeError,RuntimeError,TypeError,OSError,MemoryError):
+        # The bundled serial reader can also work without the optional
+        # number reader, or on machines unable to allocate a second worker.
+        yield None
+        return
+    try:
+        tromr.inference=shared
+        with pool:
+            yield pool
+    finally:
+        tromr.inference=previous
+
+
+def _first_read(data,row,parser,config):
     import cv2
     import numpy as np
+    image=cv2.imdecode(np.frombuffer(data,np.uint8),cv2.IMREAD_GRAYSCALE)
+    if image is None or row['space']<2.85:
+        return None,None
+    return image,_read(image,row,parser,config)
+
+
+def _ordered(rows,pool,parser,config,cache):
+    """Bound decoded images to a few rows. Meter and retries stay ordered."""
+    pending=deque()
+    source=iter(rows)
+    more=True
+    while more or pending:
+        while more and len(pending)<(3 if pool else 1):
+            row=next(source,None)
+            if row is None:
+                more=False
+                break
+            key=data=future=None
+            if not row.get('cut'):
+                data=Path(row['file']).read_bytes()
+                key=(sha256(data).digest(),row['staves'],row['top'],row['bottom'],
+                     row['left'],row['right'],row['space'])
+                if (pool and not any(item[1]==key for item in pending)
+                        and not any(k[0]==key for k in cache)):
+                    try:
+                        future=pool.submit(_first_read,data,row,parser,config)
+                    except (RuntimeError,OSError,MemoryError):
+                        # Complete queued rows in order and read the rest
+                        # directly if no more worker threads can be created.
+                        pool=None
+            pending.append((row,key,data,future))
+        if pending:
+            yield pending.popleft()
+
+
+def recognize(rows,report):
     parser,config=_load()
+    with _workers(rows,config) as pool:
+        _assemble(rows,report,parser,config,pool)
+
+
+def _assemble(rows,report,parser,config,pool):
+    import cv2
     from homr.music_xml_generator import generate_xml,XmlGeneratorArguments
     from homr.transformer.vocabulary import EncodedSymbol
     symbols=[]
     cache={}
     meter=None
-    for index,row in enumerate(rows):
+    for index,(row,geometry,data,future) in enumerate(_ordered(rows,pool,parser,config,cache)):
         print(f'谱行 {index+1} / {len(rows)}',flush=True)
         if row.get('cut'):
             row['skip']=row['cut']
             continue
-        data=Path(row['file']).read_bytes()
-        key=sha256(data).digest(),row['staves'],row['top'],row['bottom'],meter
+        key=geometry,meter
         try:
             if key in cache:
                 tokens,meter=deepcopy(cache[key])
                 row['cached']=True
             else:
-                image=cv2.imdecode(np.frombuffer(data,np.uint8),cv2.IMREAD_GRAYSCALE)
-                if image is None or row['space']<2.85:
+                image,tokens=(future.result() if future is not None
+                              else _first_read(data,row,parser,config))
+                if image is None:
                     row['skip']='谱线间距过小'
                     continue
-                tokens=_read(image,row,parser,config)
                 quality=_quality(tokens,row)
                 if quality<3:
                     # Retry only a weak row. Keep the measured boundaries.

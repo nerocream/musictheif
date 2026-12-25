@@ -275,7 +275,7 @@ class Window(QMainWindow):
                 elif Path(src).name=='run.json' and Path(src).is_file():
                     self.open_score(Path(src).parent,remember=True)
                 else:
-                    raise ValueError('无法导入 '+Path(src).name+'。请使用音视频、PDF、MIDI、MusicXML 或支持的视频链接。')
+                    raise ValueError('无法导入 '+Path(src).name+'。请使用音视频、PDF、MIDI、MusicXML 或 B 站视频链接。')
             if not paths:return
             options={'device':self.prefs.get('device','auto')}
             if opts.get('action')=='retry':

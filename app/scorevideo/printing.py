@@ -31,10 +31,11 @@ def _hidden(staff,voice,ticks,*,whole=False):
     return note
 
 
-def _broken(notes):
-    """A singleton or a break inside a 3:2 group, not a valid mixed rhythm."""
+def _broken(notes,unit):
+    """Broken 3:2 runs, including a closed bracket missing its last rest."""
     opened=False
     end=None
+    start=None
     for n in notes:
         if opened and (n.start!=end or not n.tuplet):
             return True
@@ -44,17 +45,22 @@ def _broken(notes):
         close=n.elem.find("notations/tuplet[@type='stop']") is not None
         if begin and close:
             return True
+        if begin:
+            start=n.start
+        # A complete 3:2 group can include 32nds or dots. Its reduced
+        # duration in quarters has no factor of three in the denominator.
+        if close and opened and Fraction(n.start+n.length-start,6*unit).denominator%3==0:
+            return True
         opened=(opened or begin) and not close
         end=n.start+n.length
     return opened
 
 
-def _triplets(run,left,right,groups,unit):
+def _triplets(run,left,right,groups,unit,width):
     """Complete the bracket in the existing gaps. No pitched note can move."""
     staff=run[0].staff
     voice=run[0].elem.findtext('voice')
     anchors={n.start:n for n in run}
-    width=3*unit if all(n.length==unit for n in run) else 6*unit
     if (right-left)%width:
         raise ValueError('连音组边界不明确。')
     t=left
@@ -76,7 +82,18 @@ def _triplets(run,left,right,groups,unit):
         t+=length
 
 
-def _lane(notes,groups,unit,span):
+def _complete(run,unit):
+    """Cover whole triplet groups without putting a bracket through a note."""
+    a=run[0].start
+    z=run[-1].start+run[-1].length
+    start=a//(3*unit)*(3*unit)
+    for width in (3*unit,6*unit,12*unit):
+        if all((n.start-start)%width+n.length<=width for n in run):
+            return start,start+((z-start+width-1)//width)*width,width
+    raise ValueError('无法确定连音组的完整边界。')
+
+
+def _lane(notes,groups,unit,span,extra,first_voice):
     # Place the shortest complete group in the available silence. Anchors
     # and the end of the measure bound the search in both directions.
     blocks=[]
@@ -89,16 +106,40 @@ def _lane(notes,groups,unit,span):
             blocks.append([n])
     out=[]
     cursor=0
-    for run in blocks:
+    mixed=any(n.tuplet and n.length==2*unit for n in notes)
+    for i,run in enumerate(blocks):
         start=run[0].start
         stop=run[-1].start+run[-1].length
+        separate=False
         if run[0].tuplet:
-            if any(n.length not in (unit,4*unit) or n.start%unit for n in run):
+            if any(n.length not in (unit,2*unit,4*unit) or n.start%unit for n in run):
                 raise ValueError('无法精确表示连音组。')
-            stride=3*unit
-            size=((stop-start+stride-1)//stride)*stride
-            start=max(cursor,stop-size)
-            stop=start+size
+            if mixed:
+                left,right,width=_complete(run,unit)
+                limit=blocks[i+1][0].start if i+1<len(blocks) else span
+                if left>=cursor and right<=limit:
+                    start,stop=left,right
+                else:
+                    # Only the added silence would overlap an adjacent attack.
+                    # Use a spare voice on the same staff, then reset its cursor.
+                    if right>span:
+                        raise ValueError('连音组越过小节末尾。')
+                    voice=first_voice+len(extra)
+                    branch=[_duration(ET.Element('forward'),left)] if left else []
+                    for e in _triplets(run,left,right,groups,unit,width):
+                        if e.find('voice') is None:
+                            raise ValueError('画面谱缺少连音组声部。')
+                        e.find('voice').text=str(voice)
+                        branch.append(e)
+                    branch.append(_duration(ET.Element('backup'),right))
+                    extra.append(branch)
+                    separate=True
+            else:
+                stride=3*unit
+                width=stride if all(n.length==unit for n in run) else 2*stride
+                size=((stop-start+stride-1)//stride)*stride
+                start=max(cursor,stop-size)
+                stop=start+size
         if start<cursor or start>run[0].start or stop>span:
             raise ValueError('连音组之间没有可用空隙。')
         for rest in notes:
@@ -107,33 +148,47 @@ def _lane(notes,groups,unit,span):
                 out.extend(groups[rest.uid])
                 cursor=rest.start+rest.length
         if cursor<start:out.append(_duration(ET.Element('forward'),start-cursor))
-        if run[0].tuplet:
-            out.extend(_triplets(run,start,stop,groups,unit))
+        if separate:
+            out.append(_duration(ET.Element('forward'),stop-start))
+        elif run[0].tuplet:
+            out.extend(_triplets(run,start,stop,groups,unit,width))
         else:
             out.extend(groups[run[0].uid])
         cursor=stop
     return out,cursor
 
 
-def _brackets(measure,notes,div,span):
-    """Repair only independent homr lanes separated by full cursor resets."""
-    groups=defaultdict(list)
+def _broken_lanes(notes,unit):
     lanes=defaultdict(list)
     for n in notes:
-        groups[n.anchor].append(n.elem)
         if n.uid==n.anchor:lanes[n.staff,n.voice].append(n)
+    for lane in lanes.values():
+        if all(not n.tuplet or (n.elem.findtext('time-modification/actual-notes'),
+                n.elem.findtext('time-modification/normal-notes'))==('3','2') for n in lane):
+            if _broken(lane,unit):
+                yield lane
+
+
+def _brackets(measure,notes,div,span,broken):
+    """Repair only independent homr lanes separated by full cursor resets."""
+    groups=defaultdict(list)
+    for n in notes:
+        groups[n.anchor].append(n.elem)
     items=list(measure)
     index={elem:i for i,elem in enumerate(items)}
     replacements=[]
-    for lane in lanes.values():
-        if not _broken(lane):continue
+    extra=[]
+    first_voice=max(int(n.voice) for n in notes)+1
+    for lane in broken:
+        if any(n.length<=0 for n in lane):
+            raise ValueError('连音组包含装饰音，未自动调整。')
         start=index[lane[0].elem]
         while start and items[start-1].tag=='forward':start-=1
         stop=index[groups[lane[-1].uid][-1]]+1
         if (any(e.tag not in ('note','forward') for e in items[start:stop])
                 or [e for e in items[start:stop] if e.tag=='note']!=[e for n in lane for e in groups[n.uid]]):
             raise ValueError('连音组与其他声部交叠。')
-        output,end=_lane(lane,groups,div//6,span)
+        output,end=_lane(lane,groups,div//6,span,extra,first_voice)
         if stop<len(items) and items[stop].tag=='backup':
             amount=items[stop].find('duration')
             if int(amount.text)!=lane[-1].start+lane[-1].length:
@@ -142,7 +197,9 @@ def _brackets(measure,notes,div,span):
         replacements.append((start,stop,output))
     for start,stop,output in sorted(replacements,reverse=True):
         measure[start:stop]=output
-    return bool(replacements)
+    if extra:
+        index=next(i for i,e in enumerate(measure) if e.tag in ('note','forward'))
+        measure[index:index]=[e for branch in extra for e in branch]
 
 
 def _grace_ends(measure):
@@ -209,27 +266,20 @@ def prepare(root,work):
     """Return the private import copy, expected timeline and padded bars, if needed."""
     score=Notation(root)
     collisions={i for i,notes in enumerate(score.by_bar) if _voice_collision(notes)}
-    irregular=set()
-    for i,(notes,ctx,span) in enumerate(zip(score.by_bar,score.contexts,score.spans)):
-        beats=ctx.attributes.findtext('time/beats','')
-        unit=ctx.attributes.findtext('time/beat-type','')
-        if (not beats.isdigit() or not unit.isdigit() or not int(unit)
-                or span*int(unit)<=4*ctx.divisions*int(beats) or ctx.divisions%6):
+    irregular={}
+    for i,(notes,ctx) in enumerate(zip(score.by_bar,score.contexts)):
+        if ctx.divisions<=0 or ctx.divisions%6 or not any(n.tuplet for n in notes):
             continue
-        if any(n.elem.find("notations/tuplet[@type='start']") is not None and
-               n.elem.find("notations/tuplet[@type='stop']") is not None for n in notes):
-            irregular.add(i)
+        broken=list(_broken_lanes(notes,ctx.divisions//6))
+        if broken:
+            irregular[i]=broken
     if not (collisions or irregular):
         return None
     expected=_events(score)
     padded={}
     for i,(m,notes,ctx,span) in enumerate(zip(score.bars,score.by_bar,score.contexts,score.spans)):
         if i in irregular:
-            if any(n.length<=0 or (n.tuplet and
-                    (n.elem.findtext('time-modification/actual-notes'),
-                     n.elem.findtext('time-modification/normal-notes'))!=('3','2')) for n in notes):
-                raise ValueError('连音组混有其他拍值，未自动调整。')
-            _brackets(m,notes,ctx.divisions,span)
+            _brackets(m,notes,ctx.divisions,span,irregular[i])
             # Use a hidden full-measure first voice on the import grid only.
             # The generated project is reset to the exact rational length.
             step=ctx.divisions//2
@@ -243,7 +293,7 @@ def prepare(root,work):
     if _events(imported)!=expected:
         raise ValueError('画面谱转换前的音符或小节位置不一致。')
     for i,(m,notes,ctx) in enumerate(zip(imported.bars,imported.by_bar,imported.contexts)):
-        if collisions or i in padded:
+        if collisions or i in irregular:
             _lanes(notes,int(i in padded))
         if i in padded:
             duration=int(padded[i][1]*4*ctx.divisions)
@@ -255,7 +305,7 @@ def prepare(root,work):
     for n in root.iter('note'):n.attrib.pop(UID,None)
     path=work/'import.musicxml'
     ET.ElementTree(root).write(path,encoding='utf-8',xml_declaration=True)
-    return path,expected,padded,sorted(collisions|irregular)
+    return path,expected,padded,sorted(collisions|irregular.keys())
 
 
 def _restore_lengths(project,padded):

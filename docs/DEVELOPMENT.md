@@ -66,7 +66,7 @@ git -C tools/DuET checkout --detach ba5a21466fba4c70c60e851cff65ae47c96de963
 | `playback` | 从 [FluidSynth 2.6.4 的 Windows x64 cpp11 包](https://github.com/FluidSynth/fluidsynth/releases/tag/v2.6.4) 提取三个动态库，并检查 MuseScore 的 MS Basic 音色。缺少音色时也会展开 MuseScore。 |
 | `sheet` | 从 [homr 1.0.0](https://pypi.org/project/homr/1.0.0/) 提取指定的库文件，从[模型发布页](https://github.com/liebharc/homr/releases/tag/onnx_checkpoints) 获取三个 ONNX 模型。PDF 或画面识谱建议配合 `score` 使用。 |
 | `hands` | 从 PianoVid-R 取指定源码和 PianoLite 权重，另外准备 KeyNet、MediaPipe 动态库、许可证和 Hand Landmarker。视频读取还需要 `audio` 中的 FFmpeg。 |
-| `links` | 获取 yt-dlp 和 Deno。链接解析和媒体处理还需 FFmpeg。 |
+| `links` | 获取用于导入 B 站视频的 yt-dlp。音视频处理还需 FFmpeg。 |
 
 **手动补齐**　若上游访问受限，可以从[组件清单](../config/components.json)的 `source`、`reference` 或 `model` 链接取得对应版本。单文件放到 `path`，多文件按 `directory` 加 `files` 中的相对路径放置。匹配版本号仍可能得到不同构建，请检查文件指纹。不要用未知来源的文件替换校验值。开发版与独立版的 FFmpeg 指纹不同。
 
@@ -93,6 +93,9 @@ if ($job.ExitCode -ne 0) { throw "MSI exit code $($job.ExitCode)" }
 
 # 轻量回归测试使用本机模拟接口，无需真实凭据。
 & $py -E -s -B -X utf8 scripts/smoke.py
+
+# 安装推理依赖后，可离线检查连击、和弦时序、曲尾、三连音和瀑布流识别。
+& $py -I -B -X utf8 tests/test_recognition.py
 
 # 已准备全部组件时，运行完整的本地组件与界面自检。
 & $py -B -X utf8 scripts/components.py

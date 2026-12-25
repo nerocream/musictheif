@@ -36,7 +36,7 @@ homr 的附加许可仅覆盖上游指定的 `homr/` 库代码。分发时应保
 | MIDI 与 PDF 文件 | [Mido](https://github.com/mido/mido)、[pretty_midi](https://github.com/craffel/pretty-midi)、[pypdf](https://github.com/py-pdf/pypdf)、[pypdfium2](https://github.com/pypdfium2-team/pypdfium2) 和 [PDFium](https://pdfium.googlesource.com/pdfium/) |
 | 音视频解码 | [FFmpeg](https://github.com/FFmpeg/FFmpeg)。开发环境使用 [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) 提供的程序。独立版另从上游源码构建，具体选项、关联库及来源见 [FFmpeg 构建记录](packaging/ffmpeg/SOURCE.txt) |
 | 钢琴回放 | [FluidSynth](https://github.com/FluidSynth/fluidsynth)、[SDL](https://github.com/libsdl-org/SDL)、[libsndfile](https://github.com/libsndfile/libsndfile)，配合 MS Basic 或用户提供的音色库 |
-| 可选链接导入 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) 和 [Deno](https://github.com/denoland/deno)。请仅处理获得授权的素材并遵守平台条款 |
+| B 站视频导入 | [yt-dlp](https://github.com/yt-dlp/yt-dlp)。请仅处理获得授权的素材并遵守平台条款 |
 | 开发与打包 | [uv](https://github.com/astral-sh/uv)、Windows .NET Framework C# 编译器、[Inno Setup](https://github.com/jrsoftware/issrc)、[MSYS2 / MINGW-packages](https://github.com/msys2/MINGW-packages) |
 
 ## 设计参考

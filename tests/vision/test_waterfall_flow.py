@@ -71,14 +71,14 @@ def check(opt,base):
     options=dict(base=runs,device=opt.device,cloud=False,feedback=False,waterfall=True,emit=lambda _:None)
     glow=base/'glow.mkv'
     ref=draw(glow,fps=60,glow=True,vfr=True,physical=True,mirror=True)
-    url='https://www.youtube.com/watch?v=TestId00003'
+    url='https://www.bilibili.com/video/BV1Test00003/?p=1'
     copies=[]
     def fetch(link,emit,root,*,audio_only=False):
         assert link==url and not audio_only
         path=root/'clip.mkv'
         shutil.copyfile(glow,path)
         copies.append(path)
-        return path,dict(method='download',site='YouTube',id='TestId00003',url=url,
+        return path,dict(method='download',site='B站',id='BV1Test00003-P1',url=url,
                          title='离线测试',sha256=fingerprint(path))
 
     with patch('pipeline.download',fetch),patch('pipeline.transcribe_media',side_effect=AssertionError):

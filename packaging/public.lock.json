@@ -7,12 +7,12 @@
     "app.manifest": "040213884215fe6c0d2a306be66d14a74cb1f1217d716de9178e4b852a5df52f",
     "icon.ico": "c9c23e82ee88fee1fa13e24de2ddec564789796334feee4cf81ff45f8fb07e81",
     "launcher.cs": "dcac16066fd520235623f71816a81d12880d809cac5dbd46d736984e1aac8ac1",
-    "shipu.iss": "8d05800a31bb1a15d6fb369af9ee8503b8d59cb3a243221201f3eadcf4946360",
+    "shipu.iss": "97805f67a655af1d78f5d5d48a5a068c87ae6ab07bff1e29becc9f35e1a5b818",
     "build.py": "9cd65c61ae5b1f92c391a2e818570f68148870617699180f88527719638aef70",
-    "stage.py": "ea8db8589e742d95312bd6cf0843bb67d888cbcadc597573b9ca10b0617b3758",
+    "stage.py": "0e8a09b902a7d049a008416cb8ae356c427765d783a3a2f5178870f813a14f90",
     "release.py": "628241621dab952026eaaaed1fe0318aa90ac0545971af0477a064342523bc81",
     "release_audit.py": "9df6c7f5b2a30d8f6921b1dc8961714a191fe0bb04eb128fda0f063467e6e2ef",
-    "release-notes.txt": "cf5bb5a6d5e91a32778a888f6abd402da34e83e6125063ea3d47c30a82ea1080",
+    "release-notes.txt": "8a59b3fe88a8465223b59df2d6269f066dbae773627114bcff5bec63eb3766be",
     "check_icons.py": "f3ca54119dea3f4c6a358719506117da564031265942f86ae58221fd72c849e7",
     "verify_install.py": "25c9d2791da0a3d13ff3d091be4b6d77e1e982380fc3f3b50dbc78e7329c1654",
     "model_pack.py": "d3374878b22a0104955699b28ef6bde2baddd7924f4061442818f3c3f10f9ced",
@@ -23,14 +23,14 @@
   },
   "groups": {
     "app": {
-      "files": 133,
-      "bytes": 1263047,
-      "sha256": "e890235fd2e295604508914108dd00683818e59641a9b41247c259aec6b0ce24"
+      "files": 134,
+      "bytes": 1295925,
+      "sha256": "42f5016fd68cfc887d6b8e37e85efa4c5491024eaaaa2f906dded130049939c6"
     },
     "config": {
       "files": 3,
-      "bytes": 13210,
-      "sha256": "6288079577c1d4123687c5c9697a4a39bc3a7fc5a6ffb94e71877a191cd97e1a"
+      "bytes": 12986,
+      "sha256": "059961bd664aafbfb06f296b72e3ee3272e2008d371b2f5032732a1a7646177a"
     },
     "icon.ico": {
       "files": 1,
@@ -38,9 +38,9 @@
       "sha256": "a4ccd990b8cef1be939b802e5e9ededf12d39f01b80a375e742f8de927084e8d"
     },
     "licenses": {
-      "files": 20,
-      "bytes": 152900,
-      "sha256": "353345f0e8ed31c5ca48f4ec991fdc1fcbb80b1b34c95b99d07b542781a34724"
+      "files": 19,
+      "bytes": 151826,
+      "sha256": "63adce540b2c45293049cc72a3a74ac55a8e5bbcf8c4dce13291f90bbff5d087"
     },
     "models": {
       "files": 84,
@@ -49,8 +49,8 @@
     },
     "packaging": {
       "files": 1,
-      "bytes": 4167,
-      "sha256": "d9a2bc4b504c7bad8cc38d2ea3936f79dbb2da753791ea409d3bcf2072eac3c2"
+      "bytes": 4052,
+      "sha256": "022c6d436f6f3a8e5e6cac902fbf595e1a07bd4ee5681e32bac2fea79c1371b2"
     },
     "runtime": {
       "files": 8153,
@@ -58,9 +58,9 @@
       "sha256": "7f0ed997896a76835515de0a6acf0d561fa2ce2b91b1197f72a9d6179ba4a815"
     },
     "tools": {
-      "files": 2137,
-      "bytes": 517661272,
-      "sha256": "1358cd1a3157d7cc3d36033a6eea91c1dc6248b4514a48619225c42fb39d8305"
+      "files": 2136,
+      "bytes": 416505144,
+      "sha256": "446827b383ad3f230ab906181242643b44b05a2e3a0fc8a8ebdad33c2c538e60"
     }
   }
 }

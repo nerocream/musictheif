@@ -268,6 +268,9 @@ def expressive_midi(original,dest,performance,score,clock,keys,*,force_layout=Fa
     # One grace symbol used to suppress *all* timing corrections, including a
     # displaced pickup many measures away. Keep only compatible ornament timing.
     mismatch=velocities!=attacks or attacks!=len(score.attacks)
+    if force_layout and not mismatch and not runs and any(b==score.end for _,b,_ in getattr(clock,'pauses',())):
+        from .ending import roll_only
+        force_layout=not roll_only(score,parts,ticks)
     if force_layout or runs or (mismatch and not _ornament_layout(score,parts,ticks)):
         from .strikes import offset
         source = 'engraved'

@@ -33,7 +33,7 @@ def check(target, temp):
         try:
             jobs.add(temp / 'a/same.mid')
             jobs.add(temp / 'b/same.mid', device='cpu')
-            jobs.add('https://youtu.be/TestId00003')
+            jobs.add('https://www.bilibili.com/video/BV1Test00003/?p=1')
             first, second, link = jobs.tasks
             app.processEvents()
             assert starts == [0] and panel.current() is first and table.currentRow() == 2

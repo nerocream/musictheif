@@ -1,0 +1,31 @@
+FFmpeg 9.0.2 for Windows x64
+
+This stand-alone command-line program uses unmodified FFmpeg source and selected build options.
+It is linked with libaom, zlib, bzip2, liblzma and winpthreads. See the adjacent license files and the
+full GNU GPL and LGPL texts in the parent licenses directory. For configuration details, run
+tools/ffmpeg.exe -buildconf. The original source archive, its detached signature and the build recipe
+are retained with the project for distribution alongside the release.
+
+https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+SHA-256  8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz.asc
+Signing key  FCF986EA15E6E293A5644F10B4322F04D67658D8
+
+Rebuild from a clean MSYS2 UCRT64 shell, GCC 16.2.0-6, binutils 2.47-4, mingw-w64 14.0.0.r569.g34eeafb7d-1.
+Use zlib 1.3.2-3, bzip2 1.0.8-4, xz 5.8.4-1 and winpthreads 14.0.0.r569.g34eeafb7d-1 from UCRT64.
+Extract the signed source to ffmpeg-9.0.2 and the following packages into deps, retaining usr and
+ucrt64. Run bash build.sh in the directory containing both. The result is src-release/ffmpeg.exe.
+
+MSYS2 package URLs and SHA-256
+https://repo.msys2.org/msys/x86_64/make-4.4.1-3-x86_64.pkg.tar.zst af0bdba17f06fe037f0194069adaa31a8fe45f1a11381501896aea1fae37bd5d
+https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-nasm-3.02-1-any.pkg.tar.zst e60cf678bedee3d6c9a9264f8dec5897520e5ff7e3ae80c2b90b2628c5f51d58
+https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-pkgconf-1~3.0.10-1-any.pkg.tar.zst c234b9f8280f1e931efe8e4350085f544e4a6081ffcbd2caa3e81834e72e4688
+https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-aom-3.15.2-1-any.pkg.tar.zst e81f01d419f262e31275771fad18f93617f7b321deeb416e5ac39d70f295b286
+
+Upstream sources and packaging
+https://aomedia.googlesource.com/aom/
+https://zlib.net/
+https://sourceware.org/bzip2/
+https://tukaani.org/xz/
+https://www.mingw-w64.org/
+https://github.com/msys2/MINGW-packages

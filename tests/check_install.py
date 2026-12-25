@@ -17,7 +17,7 @@ def check():
     print("PyTorch", torch.__version__, "torchaudio", torchaudio.__version__)
     device=setup('auto')
     print("设备", torch.cuda.get_device_name(0) if device=='cuda' else 'CPU')
-    for name in ['ffmpeg','musescore','yt_dlp','deno']:
+    for name in ['ffmpeg','musescore','yt_dlp']:
         exe=executable(name)
         args=['--ignore-config','--no-plugin-dirs'] if name=='yt_dlp' else []
         r=subprocess.run([exe,*args,'-version' if name=='ffmpeg' else '--version'],

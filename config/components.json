@@ -1,0 +1,187 @@
+{
+  "transkun": {
+    "variant": "Transkun v2 No Ext",
+    "package": "2.0.1",
+    "source": "https://pypi.org/project/transkun/2.0.1/",
+    "reference": "https://github.com/Yujia-Yan/Transkun/tree/c5cb8370e17b4a1650b5971ba87ee4b0d208e5b6/transkun/pretrained",
+    "upstream_git_blobs": {
+      "2.0.pt": "42183f2e0ce08017b74675a2ccf9f2e88732dfc9",
+      "2.0.conf": "a55c47b5c7be42e4e2f2b9382fbc0ced6cf6c6b1"
+    },
+    "wheel_sha256": "7d7f5bf88b0d21f7da0415b089cff3bcbcbdda04e1a3c9719964947942c859fe",
+    "directory": "models/Transkun_NoExt",
+    "files": {
+      "2.0.pt": "50a80010effc2a59ffcd068a95cd2b29bd7f23a27a3515bc3ccd209c89a3d44c",
+      "2.0.conf": "d3d989214eb148230ee5df476d994dcde6af595904d3f968f1221d2e3bea5ac6"
+    }
+  },
+  "duet": {
+    "source": "https://github.com/wei-zeng98/DuET/tree/ba5a21466fba4c70c60e851cff65ae47c96de963",
+    "model": "https://huggingface.co/Wayne42/DuET/tree/27e1ed4d66c5e36fdc656517317ffeb65e6fc58e",
+    "license": "CC BY-NC 4.0 (model)",
+    "directory": "models/DuET",
+    "files": {
+      "model.safetensors": "89e07104358ca55ed3c8048c3d83b224c28e4ee0aa59e76a0ab0a9189ad114e0",
+      "config.json": "0ac449b9d9f7be4c689e9d4f85282aa97d3a0e2f31cd87de66cadf533acc5abc"
+    }
+  },
+  "pianolite": {
+    "variant": "PianoLite joint · PianoVid-R v1.0",
+    "source": "https://github.com/Timbermorph/PianoVid-R/releases/tag/v1.0",
+    "license": "CC BY-NC 4.0 (non-commercial research)",
+    "directory": "models/PianoLite",
+    "files": {
+      "pianolite_joint_pianovid_r.pth": "125410d05e20d075e3793fac003130048f32f56a9db3c37a288500b653481ab3"
+    }
+  },
+  "mediapipe": {
+    "variant": "MediaPipe Hand Landmarker · float16 v1",
+    "package": "0.10.32",
+    "source": "https://pypi.org/project/mediapipe/0.10.32/",
+    "wheel_sha256": "438d98977a4e1b0f88070ad16537a328912f847ce9debf236da047b0b483cbfd",
+    "model": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+    "license": "Apache-2.0",
+    "directory": "models/MediaPipe",
+    "files": {
+      "hand_landmarker.task": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+      "libmediapipe.dll": "6dbb21a391cf79bead3d82efb00d02b3638435340c950545042b83194a5b87e7",
+      "LICENSE": "8707eef0533987efc5b155d64761eeb6e20793f50b9bd1a68dad1cf4719d0ed8"
+    }
+  },
+  "pianolite_code": {
+    "source": "https://github.com/Timbermorph/PianoVid-R/tree/3bf0c7ad8dffcc29c77d8d21b24b44de633fb0f2",
+    "directory": "tools/PianoVid-R",
+    "files": {
+      "pianolite/__init__.py": "cf3a09a5ada4ed170815d6dd0d6383ffe3ffe0431117d65cdaf45bcb4bf9bbf7",
+      "pianolite/model.py": "db52a5661ac4ae6b202789b2a6d4a1229edf924c32b38cc9b04882dbbbf1930f",
+      "pianolite/decode.py": "526ac51b6a0d397e3d1b374eb18e3cdba75c69b1a43b8f4d425bf560836c26b7",
+      "configs/pianovid_r/pianolite_joint.yml": "08908794aec9173544b9f8543e8c39a9e1dc35c0d6c8a89d53f9dd3391f9e13f"
+    }
+  },
+  "keynet": {
+    "source": "https://huggingface.co/mattf/pianoCV/tree/7e7dd57b1a2f77d5f4e29a9e244f7911e9022986",
+    "license": "Apache-2.0",
+    "directory": "models/PianoLite",
+    "files": {
+      "keynet.onnx": "6ad778f91457ccb71d630ff32c180b43d8d29b4bd9bc1ff9186d762cd95c9c29"
+    }
+  },
+  "musescore": {
+    "path": "tools/mscore-dist/MuseScore 4/bin/MuseScore4.exe",
+    "version": "4.7.8",
+    "source": "https://github.com/musescore/MuseScore/releases/tag/v4.7.8",
+    "sha256": "ef83cd9d83b8f0c6311f4236283c4a61b8402c8f9ab06299c20fd036bf6493ae"
+  },
+  "yt_dlp": {
+    "path": "tools/yt-dlp.exe",
+    "source": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12",
+    "version": "2026.12.12",
+    "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
+  },
+  "deno": {
+    "path": "tools/deno.exe",
+    "source": "https://github.com/denoland/deno/releases/tag/v2.9.10",
+    "version": "2.9.10",
+    "sha256": "428008ea031e5de664a50d321e1f628bde45d6d40d333e861868b1af412340b2"
+  },
+  "ffmpeg": {
+    "path": "tools/ffmpeg.exe",
+    "version": "9.0.2",
+    "source": "https://pypi.org/project/imageio-ffmpeg/0.8.2/",
+    "sha256": "3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec"
+  },
+  "piano": {
+    "directory": "tools",
+    "version": "FluidSynth 2.6.4 · SDL 3.2.10 · libsndfile 1.2.2",
+    "source": "https://github.com/FluidSynth/fluidsynth/releases/tag/v2.6.4",
+    "files": {
+      "fluidsynth/fluidsynth-v2.6.4-win10-x64-cpp11/bin/libfluidsynth-3.dll": "d9825b9b57cf6667691d6b7cedc5d792bffa16032fbf99364310ba1437ee8c7f",
+      "fluidsynth/fluidsynth-v2.6.4-win10-x64-cpp11/bin/SDL3.dll": "2dfe1c60557c3e054ddda61bf7f29fdfd462c10faddf04dc6864961f43960df6",
+      "fluidsynth/fluidsynth-v2.6.4-win10-x64-cpp11/bin/sndfile.dll": "4e3bd2de8e1485110eaebef8e1239471f73d608773831c323bf528e05645655e",
+      "mscore-dist/MuseScore 4/sound/MS Basic.sf3": "5ea2375e8bd7d8e71def1036978c1621e85b66934169b6a2744b27b9b3c2d99c"
+    }
+  },
+  "comparison": {
+    "version": "0.4.0 · ICASSP 2022",
+    "source": "https://github.com/spotify/basic-pitch",
+    "license": "Apache-2.0",
+    "wheel_sha256": "738adb503aae7fdfc7d1e1511aa0ce35052315f260a19531ef4c356708425db0",
+    "directory": "models/BasicPitch",
+    "files": {
+      "nmp.onnx": "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
+      "NOTICE": "b810e55c0e3b520fabb45fc2ccc74880187bf84e309971968541cc812dcde905",
+      "LICENSE": "929c910bae2152fa87199a5d0660e09263419b7eee6d4b301d05ee2aaf211c37"
+    }
+  },
+  "homr": {
+    "package": "1.0.0",
+    "source": "https://pypi.org/project/homr/1.0.0/",
+    "upstream": "https://github.com/liebharc/homr",
+    "license": "AGPL-3.0 with homr app permission",
+    "weights_license": "CC BY-SA 4.0",
+    "directory": "models/Homr",
+    "files": {
+      "homr/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "homr/autocrop.py": "807750bf7cc3011a498746f43045eaa973c6235c42327c2db91e821afba23694",
+      "homr/bar_line_detection.py": "333da48ee18c7207eb5c9463c6a67d04a4fbec9c32e6df849c2d739429ca4129",
+      "homr/bounding_boxes.py": "08cdb890eab33c243ee7d9c6c9291205e4bc59c6337ce832aad63db9f16d67f4",
+      "homr/circle_of_fifths.py": "21e492002c2be3b3444f955f93c77568f15e3225f38e43b5d15ca880827b3cdb",
+      "homr/color_adjust.py": "01d971bded1397042bfa76ab9d691e6a3e6bf9bb4283f9d1dab382b0088d96fc",
+      "homr/constants.py": "36fdf41a43c975e7ed381df941f7db819537b47a91ca68670f2ee5f98e4cfe02",
+      "homr/debug.py": "49fc4c8717c3dc91144be546a524b24cfd88ae452cf46310f90f9559b42d66c6",
+      "homr/download_utils.py": "f2cd05ee4f03092da4135ed67404b6c2d3dd0048a41f8e7f3779a859a7b9a925",
+      "homr/find_peaks.py": "5da0cc8391d4de9ee041bae524855f06ed506255f9b4e45f8585c1f1331f54f9",
+      "homr/image_utils.py": "b293ffad901fee69e11fcee672f2fc7aa61a44216143b95b8a916655400eea06",
+      "homr/main.py": "4576833cc363d3b41f55777818c81f29b4c694c25bf1b0565ade9c91fadefc44",
+      "homr/model.py": "e0f3ed372c2a4d10405430bf1517299a85fbb5fb544c86cdb9235caaec427620",
+      "homr/music_xml/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "homr/music_xml/accidentals.py": "4c36d03adbcd5cc72fa875188bcc79aaad0ea1c94d835b78e0f2db74c04b9ec3",
+      "homr/music_xml/builder.py": "0395e42b2951f98eab6294179ce187a707099c683aaa305687b4043f20771970",
+      "homr/music_xml/mapping.py": "953b858e7356e12f7d855e5df2ab9b7e41afb271cbc28b92e3e42d8f087c7d3f",
+      "homr/music_xml/model.py": "7f20314e9103c4aacd04babe4842f72f1180841c6655640af9a1a3aae217ab54",
+      "homr/music_xml/passes.py": "a2d082280888199c91d1c26b0369e1b4049d25a928ec833df89d2d341592f33d",
+      "homr/music_xml/reader.py": "209e8c725653f99c38748cca7447e985c6b15471955e56a037cecaf263eadb73",
+      "homr/music_xml/tokens.py": "8ff122c12596513220b13f89622cf3585d573c6c3eb7b0773d85eca98eb2d464",
+      "homr/music_xml/tuplets.py": "b0c4a6c3300f7c6ffc7e6744204bdd1ddda07b9be68666276091ed9b2d946b90",
+      "homr/music_xml/writer.py": "a9426e5a2d0be5f393f422a39f65627ef7f00be9ffffb59ba63d802dde5e3ff2",
+      "homr/music_xml_generator.py": "f0f46d5cd861bd9ea97bf9a810f04234b7ea4f0e796925443d1dc5a7597b2e42",
+      "homr/noise_filtering.py": "0752bba4acca214407408b8f4e4f0540893e07a288f1272f3bfbd4395eca724b",
+      "homr/note_detection.py": "4931ef8c6bf9a7715639c0c7b7d53db4d959c974505b54aa6490f676c4325fff",
+      "homr/number_recognition/numbers_v1.onnx": "9631b7de3c1300f1388d1580d1ed455a9bf19bf4c65be68c16da93ee5b4f8f48",
+      "homr/number_recognition.py": "6fe772290605e11b0c027d1fd88ac9f86d5839fec0381a48fb8d596f67a6b2e5",
+      "homr/onnx_providers.py": "19d99dd72da59e6d1a4081f4f399fc46950c6d519c84804f0f1b77f45803eb7c",
+      "homr/pdf_utils.py": "ac71d8dd0bef1fd1c7607560eb9dfa54187bae8b475c2e8a5e033ea1862c6a27",
+      "homr/point_mapping.py": "cce31c7e1e4d228641cb6503168c59d7e22371e5a361aec8a8029f576a07ad42",
+      "homr/relieur.py": "42b8397063156993f130d0190a12ddf4c0c194b7f45bfa9f3d9a9f29f5620a16",
+      "homr/resize.py": "cc2ff7992ed5c2473529ab686912be8148c2a28059683362a6a346424cc97906",
+      "homr/segmentation/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "homr/segmentation/config.py": "735c9ef5b30b9737221ca0ef31b4c28b04ee865f9885510da31fcad2c59df147",
+      "homr/segmentation/inference_segnet.py": "e900cb5e9f8cf4e998db95483206f1671a937b3c5366d9dabe2a57ed72472e80",
+      "homr/simple_logging.py": "0a289e6deb8d55e0bcd709f4651246a417efb744447a9340b3cd5eb5669271ed",
+      "homr/staff_detection.py": "5a972ae2f026b3df4253f8acf95a92558c179f8d0a8ba482332d4ecb73cbadbb",
+      "homr/staff_dewarping.py": "18341394332bc945e8402492bb96285aa51938d4a52b5fae55bbfe4256aa486b",
+      "homr/staff_parsing.py": "675d68fe91fb5148bf6c0fd6fc96659fa5e772210fe1cb3e2cf739650fbf77cb",
+      "homr/staff_parsing_tromr.py": "96456c2feb7c306dd056e5ab59f170b4a19bbee7d22fa214965856cfe85669e4",
+      "homr/staff_position_save_load.py": "5e44ada123fa9dd65fadf0fa684db2cce8468cdeba880f9dfb9367e20f175fb0",
+      "homr/staff_regions.py": "2262137a960b9869bee11e2a93d03f59a4da05af79d4aa09ed5338c3296c92f0",
+      "homr/staff_relations.py": "475a222087fbeb24c0e93a74497db687ba216b918b36f719b33340c56eb889a7",
+      "homr/system_repair.py": "ff9a8c57106532503168a28ab2ed771f09fb21a2202ed9271554503d2ace7efe",
+      "homr/title_detection.py": "75a543a388b169a9ad726381b62f6d78b028b5e00f7916111d33e702407027ea",
+      "homr/transformer/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "homr/transformer/configs.py": "daecb3b088848250d886dd40ec0814289c76885b7aebbc3c263b74a69f34ac79",
+      "homr/transformer/decoder_inference.py": "8f91d0062bbd90687fa4c4e7abcd8ebe6fec250b013789b1121de6a4b50d7323",
+      "homr/transformer/decoder_pytorch_model_617-b37c78a93962ecd3b4d64c17c1e4e9452e695497.onnx": "a9ec701ded132e720807b1d0910bc6ee0677cba1c2807a4d4c82cdf5ba48c691",
+      "homr/transformer/encoder_inference.py": "9fe628622b32c1e5d9cec47c0138a67e43ad6220071e9d153ba29afb8868eb72",
+      "homr/transformer/encoder_pytorch_model_617-b37c78a93962ecd3b4d64c17c1e4e9452e695497.onnx": "5d3e126bf82659119f043d02e175049fb6caee258d10722655baa2e5dbbc0101",
+      "homr/transformer/staff2score.py": "ef6bc035a497c440b52f4d31b2757361a97dcc91ad1c7656d1fda7649a319e0c",
+      "homr/transformer/tokenizer_lift.json": "acebcd85936f2d2c4b8d67c2a90bb487a327e7eeca3b889896469f34d5157f85",
+      "homr/transformer/tokenizer_note.json": "be294c8adb4febeb93a1e257c7aa35ac34e5298071afa8f2af8d1cf5a33eae20",
+      "homr/transformer/tokenizer_pitch.json": "66ce099b2d3fcbdf7269d2600198628af8548bd410ec6a9ac478db7007ec9933",
+      "homr/transformer/tokenizer_rhythm.json": "3e64ccafd628436439e664aac40ea3820982cbd90171c9895d2c7cf2b9efb76e",
+      "homr/transformer/utils.py": "4ac26b2a45b94c573c7c1b5d261f8ef49986c18fad508d0cc295812307d340da",
+      "homr/transformer/vocabulary.py": "7dfe47638e791c4e588826573010e943df470188dc7a655cdac4c71ded9682f1",
+      "homr/triplet_restoration.py": "b167a834268db8ee89eb79e4d1f3e21cd2eec9257173a2f581823ee78c752726",
+      "homr/type_definitions.py": "f98c9ac820aae6c81b384c676a9c7848093723756c2f3628f8950c97a18fa3bb"
+    }
+  }
+}

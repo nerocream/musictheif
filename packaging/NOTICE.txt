@@ -1,0 +1,52 @@
+音乐小偷 · Windows x64 独立版
+
+本版限非商业研究使用。保留各组件自己的许可证。请只处理你有使用权的素材。
+应用不内置私人 API 密钥、视频、已下载曲目或使用者的历史乐谱。音符识别在本机运行，指法标注可选。PDF 识谱及演奏 MIDI 配对在本机完成。云端看图需要用户配置支持图像的 Responses 接口。云端 API 单独计费。
+
+模型、工具及版本可查 config/components.json，依赖可查 config/installed.txt 与 config/ui.txt。独立安装版使用 CPU。安装后无须另行安装 Python 或下载模型。
+DuET 模型与 PianoLite 权重标注 CC BY-NC 4.0，PianoLite 作者注明限非商业研究。
+转录模型与许可文档保存在 models，DuET 附加许可保存在 licenses/DuET。
+Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0
+homr model weights by the homr contributors, https://github.com/liebharc/homr, licensed under CC BY-SA 4.0
+画面识谱使用 homr 1.0.0 库与三个原始 ONNX 权重。库源码与项目许可保存在 models/Homr。
+参阅 LICENSE、LICENSE_EXCEPTION.md 与 LICENSE_WEIGHTS.md。权重许可全文见 https://creativecommons.org/licenses/by-sa/4.0/legalcode 。
+Basic Pitch 0.4.0 仅辅助核对起音，ONNX 权重与 Apache-2.0 许可文件在 models/BasicPitch。
+MediaPipe Tasks 0.10.32 与 Hand Landmarker float16 v1 用于离线指尖复核。
+原版 Windows 动态库、模型和 Apache-2.0 许可文本在 models/MediaPipe。
+音乐小偷独立封装了同步视频接口，保留上游运行库和模型的原始字节。
+https://pypi.org/project/mediapipe/0.10.32/
+https://github.com/google-ai-edge/mediapipe
+https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full
+https://github.com/spotify/basic-pitch
+https://github.com/Yujia-Yan/Transkun
+https://github.com/wei-zeng98/DuET
+https://huggingface.co/Wayne42/DuET
+https://github.com/Timbermorph/PianoVid-R
+https://huggingface.co/mattf/pianoCV
+https://creativecommons.org/licenses/by-nc/4.0/
+
+其他主要组件
+Python 3.11.18　https://www.python.org/
+PySide6 / Shiboken 6.10.3 / Qt for Python（LGPL-3.0）　https://www.qt.io/qt-for-python
+对应源码和构建脚本　https://code.qt.io/cgit/pyside/pyside-setup.git/tree/?h=v6.10.3
+Qt 6.10.3　https://download.qt.io/archive/qt/6.10/6.10.3/single/
+PyTorch　https://pytorch.org/
+MuseScore Studio 4.7.8（独立程序，GPL-3.0）　https://github.com/musescore/MuseScore/tree/v4.7.8
+钢琴回放使用随 MuseScore 安装的 MS Basic 音色和以下动态库。
+音色说明位于 tools/mscore-dist/MuseScore 4/sound/MS Basic_License.md，动态库的许可文本位于 licenses/piano。
+FluidSynth 2.6.4　https://github.com/FluidSynth/fluidsynth/releases/tag/v2.6.4
+SDL 3.2.10　https://github.com/libsdl-org/SDL/releases/tag/release-3.2.10
+libsndfile 1.2.2　https://github.com/libsndfile/libsndfile/releases/tag/1.2.2
+FFmpeg 9.0.2（独立程序，LGPL-3.0 或更高版本）　https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+使用官方源代码构建。libaom 等组件说明、许可、构建脚本与来源见 licenses/ffmpeg。完整构建参数可运行 tools/ffmpeg.exe -buildconf 查看。
+yt-dlp 2026.12.12（独立打包程序，GPL-3.0 或更高版本）　https://github.com/yt-dlp/yt-dlp/tree/2026.12.12
+Deno 2.9.10（独立程序，MIT）　https://github.com/denoland/deno/tree/v2.9.10　见 licenses/Deno-MIT.txt。
+ONNX Runtime　https://github.com/microsoft/onnxruntime
+OpenCV　https://opencv.org/
+pypdfium2　https://github.com/pypdfium2-team/pypdfium2
+Verovio 6.5.0（本地预览，LGPL-3.0）　https://github.com/rism-digital/verovio
+安装包内保留 verovio-6.5.0.dist-info/licenses 和 verovio/data/fonts 下的授权及字体说明。
+
+许可证全文见 licenses/GPL-3.0.txt 与 licenses/LGPL-3.0.txt，相关组件另附各自的许可和署名。
+Qt、PySide6、Verovio 等采用独立动态库。使用者可依相应许可证替换、重新链接兼容版本，并可为调试这些修改而进行逆向工程。
+各组件的权利与许可独立适用，以上模型的使用限制不改变其他组件的许可证。

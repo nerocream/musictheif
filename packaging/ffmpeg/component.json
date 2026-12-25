@@ -1,0 +1,6 @@
+{
+  "path": "tools/ffmpeg.exe",
+  "version": "9.0.2",
+  "source": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+  "sha256": "87af0889600776f24f1339d953501bb3eb8cec5a9a8c0efdc220160301bf4e01"
+}

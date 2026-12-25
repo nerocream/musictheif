@@ -1,0 +1,10 @@
+# The release lock hashes these files byte for byte, including mixed newlines.
+* text=auto eol=lf
+app/** -text
+config/** -text
+packaging/** -text
+models/PianoLite/README.md -text
+models/DuET/LICENSE-MODEL -text
+tools/PianoVid-R/LICENSE -text
+*.ico binary
+*.png binary

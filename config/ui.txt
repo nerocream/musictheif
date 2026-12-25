@@ -1,0 +1,4 @@
+PySide6-Essentials==6.10.3
+shiboken6==6.10.3
+pypdfium2==5.16.0
+verovio==6.5.0

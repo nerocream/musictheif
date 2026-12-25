@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import wave
-from compute import memory_tight,threads
+from compute import audio_threads,memory_tight,threads
 
 ROOT = Path(__file__).resolve().parents[1]
 # The installed application stores projects outside the read-only program tree.
@@ -135,7 +135,7 @@ def transcribe_media(source, output, device, emit, *, compare=True, metrics=None
     emit(f'分析 {seconds:.1f} 秒钢琴演奏，识别按键和延音踏板…')
     from concurrent.futures import ThreadPoolExecutor
     from music.intervals import accelerated
-    with accelerated(net,metrics), ThreadPoolExecutor(1,thread_name_prefix='audio-check') as pool:
+    with audio_threads(device), accelerated(net,metrics), ThreadPoolExecutor(1,thread_name_prefix='audio-check') as pool:
         pending=None
         if compare and not memory_tight() and (device=='cuda' or (os.cpu_count() or 1)>=8):
             def listen():
@@ -169,7 +169,7 @@ def compose(midi, outdir, title, device, emit):
     def progress(w):
         emit(f"已处理第 {w['index']+1} 段，新增 {w['new_notes']} 个音符。")
     runner=None
-    if device=='cuda' and hasattr(torch.cuda,'CUDAGraph'):
+    if device=='cpu' or (device=='cuda' and hasattr(torch.cuda,'CUDAGraph')):
         try:
             from music.decoder import Runner
             runner=Runner(model.model)

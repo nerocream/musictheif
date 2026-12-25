@@ -176,7 +176,7 @@ def finish():
     # Clean only known downloads. An unrelated archive is never a cache entry.
     cache = ROOT / '.setup'
     if cache.is_dir() and cache.resolve().parent == ROOT.resolve():
-        for name in ('duet.zip', 'deno.zip', 'pianovid.zip', 'MuseScore.msi',
+        for name in ('duet.zip', 'pianovid.zip', 'MuseScore.msi',
                      'fluidsynth-v2.6.4-win10-x64-cpp11.zip',
                      'mediapipe-0.10.32-py3-none-win_amd64.whl',
                      'basic_pitch-0.4.0-py2.py3-none-any.whl', 'homr-1.0.0-py3-none-any.whl'):

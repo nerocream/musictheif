@@ -1,5 +1,6 @@
 """Local hardware hints. Never change system settings or reduce musical evidence."""
 import os
+from contextlib import contextmanager
 
 
 def memory_tight(minimum_mib=768):
@@ -28,3 +29,22 @@ def cores():
 def threads(device):
     # Leave compute capacity for music playback, UI, video and other programs.
     return min(2 if device=='cuda' else 3, max(1, cores()-1))
+
+
+@contextmanager
+def audio_threads(device):
+    """Large CPU attention batches benefit from more workers than DuET steps."""
+    if device!='cpu' or cores()<8:
+        yield
+        return
+    import torch
+    old=torch.get_num_threads()
+    # Leave explicit thread settings and smaller machines alone.
+    n=min(6,cores()//2) if old==threads(device) else old
+    try:
+        if n!=old:
+            torch.set_num_threads(n)
+        yield
+    finally:
+        if n!=old:
+            torch.set_num_threads(old)

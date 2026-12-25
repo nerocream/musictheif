@@ -1,12 +1,20 @@
 # 音乐小偷
 
-**把钢琴演奏整理成能看、能听、能改的乐谱。** 在 Windows 本地导入录音、演奏视频、MIDI 或数字五线谱，逐小节对照回放，再导出到 MuseScore 等制谱软件继续编辑。
+**将钢琴演奏利用自动化程序与模型识别自动整理为可修改的参考谱面，因技术原因，无法保证听感以及演奏难度的完全还原，请将产出的乐谱仅视作练习参考。**
 
-[源码部署](docs/DEVELOPMENT.md) · [使用方法](docs/USAGE.md) · [第三方项目](THIRD_PARTY.md) · [Windows 打包](docs/PACKAGING.md) · [参与贡献](CONTRIBUTING.md)
+在 Windows 本地导入录音、演奏视频、MIDI 或数字五线谱，逐小节对照回放，再导出到 MuseScore 等制谱软件继续编辑。
+
+[下载 ZIP](https://github.com/nerocream/musictheif/archive/refs/heads/main.zip) · [一键安装](docs/INSTALL.md) · [使用方法](docs/USAGE.md) · [开发环境](docs/DEVELOPMENT.md) · [第三方项目](THIRD_PARTY.md) · [Windows 打包](docs/PACKAGING.md) · [参与贡献](CONTRIBUTING.md)
+
+## 下载与安装
+
+1. 在本页点击 **Code → Download ZIP**，或直接[下载 v1.9.1](https://github.com/nerocream/musictheif/archive/refs/tags/v1.9.1.zip)。
+2. 在 Windows 10 / 11 x64 上右键 ZIP，选择「全部解压」。打开解压后的文件夹，双击 **一键安装.cmd**。
+3. 首次安装保持联网。安装程序会自动准备 Python、CPU 推理环境、模型、MuseScore 和音色，并检查组件。完成后，从桌面或开始菜单打开「音乐小偷」。
+
+无需预装 Python、Git 或 MuseScore。ZIP 含源码和联网安装入口，首次安装需要从上游下载数 GB 文件。之后本地制谱和回放可离线使用。在线链接与可选云端辅助仍需联网。详见[安装与故障排查](docs/INSTALL.md)。
 
 ![音乐小偷 1.9.1 的 Windows 主界面，包含文件导入、配对录像、画面五线谱、瀑布流和指法选项](docs/home.png)
-
-> 本仓库提供 **1.9.1 源码、测试和构建工具**。首次部署需要另行取得所需模型和程序。安装包单独发布，GitHub 的 Download ZIP 只包含源码。全新配置默认关闭云端辅助，准备好组件后可离线处理本地文件。
 
 ## 从哪种材料开始
 
@@ -20,20 +28,7 @@
 
 也可以粘贴有权使用的 B 站或 YouTube 单视频链接。链接导入需要联网。实际结果取决于音质、画面清晰度、遮挡和谱面复杂度，建议导出前人工复核。
 
-## 快速开始
-
-在 Windows 10 / 11 x64 上准备 Git 和 64 位 Python 3.11。以下 PowerShell 命令可启动空曲库，先体验界面。
-
-```powershell
-git clone https://github.com/nerocream/musictheif.git
-Set-Location musictheif
-py -3.11 -m venv .venv
-$py = '.\.venv\Scripts\python.exe'
-& $py -m pip install -r config/ui.txt mido==1.3.3
-& $py -E -s -B -X utf8 app/gui.py
-```
-
-**开始制谱前**，按[开发环境与组件准备](docs/DEVELOPMENT.md)安装推理依赖，选择所需组件并校验。录音与 MIDI 路线需要 DuET 权重，使用前请阅读[权重许可](THIRD_PARTY.md)。
+## 第一次制谱
 
 1. 在「导入选项」设置保存位置。回到主页，根据素材勾选「画面五线谱」「瀑布流」「指法」。
 2. 拖入文件或点击「选择文件」。任务会立即开始，可在「任务队列」查看进度。

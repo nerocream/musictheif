@@ -8,3 +8,5 @@ models/DuET/LICENSE-MODEL -text
 tools/PianoVid-R/LICENSE -text
 *.ico binary
 *.png binary
+# Preserve DOS newlines in GitHub's source ZIP as well as in local clones.
+*.cmd -text whitespace=cr-at-eol

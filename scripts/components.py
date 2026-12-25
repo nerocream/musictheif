@@ -2,6 +2,7 @@
 import argparse
 from contextlib import contextmanager
 import hashlib
+from http.client import IncompleteRead, RemoteDisconnected
 import importlib.metadata as metadata
 import json
 import os
@@ -9,7 +10,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 from tempfile import NamedTemporaryFile, TemporaryDirectory
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -78,6 +81,24 @@ def output(path, digest):
         tmp.unlink(missing_ok=True)
 
 
+def transfer(url, dst):
+    request = Request(url, headers={'User-Agent': 'musictheif-components/1'})
+    with urlopen(request, timeout=120) as res, dst.open('wb') as stream:
+        if urlsplit(res.url).scheme != 'https':
+            raise ValueError('HTTPS required after redirect')
+        size = int(res.headers.get('Content-Length') or 0)
+        received, report = 0, 16 * 1024**2
+        while block := res.read(1024**2):
+            stream.write(block)
+            received += len(block)
+            if received >= report:
+                total = f' / {size / 1024**2:.0f}' if size else ''
+                print(f'    {received / 1024**2:.0f}{total} MiB', flush=True)
+                report += 16 * 1024**2
+        if size and received != size:
+            raise IncompleteRead(b'', size - received)
+
+
 def fetch(url, path, digest):
     if valid(path, digest):
         return path
@@ -85,11 +106,7 @@ def fetch(url, path, digest):
     if urlsplit(url).scheme != 'https':
         raise ValueError('HTTPS required')
     with output(path, digest) as temp:
-        with urlopen(Request(url, headers={'User-Agent': 'musictheif-components/1'}), timeout=90) as res:
-            if urlsplit(res.url).scheme != 'https':
-                raise ValueError('HTTPS required after redirect')
-            with temp.open('wb') as dst:
-                shutil.copyfileobj(res, dst, 1024 * 1024)
+        transfer(url, temp)
     return path
 
 
@@ -144,8 +161,11 @@ def musescore():
     with TemporaryDirectory(dir=CACHE) as scratch:
         dest = Path(scratch)
         msi = Path(os.environ['SystemRoot']) / 'System32/msiexec.exe'
-        subprocess.run([msi, '/a', archive, '/qn', '/norestart', 'TARGETDIR=' + str(dest)],
-                       check=True, timeout=600)
+        # MSI expects quotes around the property value, not around TARGETDIR=...
+        # list2cmdline would quote the entire argument for a profile with spaces.
+        command = subprocess.list2cmdline([str(msi), '/a', str(archive), '/qn', '/norestart'])
+        subprocess.run(command + ' TARGETDIR="' + str(dest) + '"', executable=str(msi),
+                       shell=False, check=True, timeout=600)
         extracted = dest / 'MuseScore 4'
         if not valid(extracted / 'bin/MuseScore4.exe', MANIFEST['musescore']['sha256']):
             raise ValueError('Unexpected MuseScore MSI content')
@@ -159,10 +179,7 @@ def homr_weight(path, digest):
     CACHE.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=CACHE) as scratch:
         archive = Path(scratch) / (path.stem + '.zip')
-        with urlopen(url + archive.name, timeout=90) as res, archive.open('wb') as dst:
-            if urlsplit(res.url).scheme != 'https':
-                raise ValueError('HTTPS required after redirect')
-            shutil.copyfileobj(res, dst, 1024 * 1024)
+        transfer(url + archive.name, archive)
         unpack(archive, path.name, path, digest)
 
 
@@ -200,6 +217,17 @@ def prepare(key, name, digest):
         raise ValueError(f'No source for {name}')
 
 
+def prepare_with_retry(key, name, digest):
+    for attempt in range(3):
+        try:
+            return prepare(key, name, digest)
+        except (URLError, IncompleteRead, RemoteDisconnected, TimeoutError, ConnectionError) as exc:
+            if attempt == 2 or (isinstance(exc, HTTPError) and exc.code not in (408, 500, 502, 503, 504)):
+                raise
+            print(f'  网络中断，重试 {key} ({attempt + 1}/2)…', flush=True)
+            time.sleep(2 ** (attempt + 1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--prepare', action='store_true',
@@ -213,9 +241,13 @@ def main():
             for name, digest in files(key).items():
                 if args.prepare:
                     try:
-                        prepare(key, name, digest)
+                        prepare_with_retry(key, name, digest)
                     except Exception as exc:
                         print(f'{key}: {type(exc).__name__} while preparing {name}', file=sys.stderr)
+                        if isinstance(exc, HTTPError):
+                            print(f'上游服务返回 HTTP {exc.code}，请检查网络或稍后重试。', file=sys.stderr)
+                        if isinstance(exc, subprocess.CalledProcessError):
+                            print(f'Windows Installer 退出码 {exc.returncode}', file=sys.stderr)
                         if isinstance(exc, (ValueError, metadata.PackageNotFoundError)):
                             print(str(exc), file=sys.stderr)
                         errors += 1

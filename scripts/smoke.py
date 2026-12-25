@@ -7,6 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
+    ['tests/test_zip_install.py'],
     ['tests/test_editor_location.py'],
     ['tests/vision/test_completion.py'],
     ['tests/vision/test_responses.py'],

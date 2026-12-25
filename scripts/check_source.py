@@ -21,6 +21,8 @@ LOCK = "packaging/public.lock.json"
 CONFIG = {"config/components.json", "config/downloads.json", "config/installed.txt", "config/ui.txt"}
 REQUIRED = CONFIG | {
     "README.md", "LICENSE", ".gitignore", ".gitattributes", "THIRD_PARTY.md",
+    "一键安装.cmd", "scripts/cpu.txt", "scripts/install_windows.py", "scripts/start_windows.py",
+    "scripts/zip_duet.py", "scripts/components.py",
     "scripts/check_source.py", "app/gui.py", "app/pipeline.py", "app/worker.py",
     "app/ui/main.py", "app/engine.py", "app/product.py", "packaging/build.py",
     "packaging/release.py", "packaging/release_audit.py", "packaging/NOTICE.txt", LOCK,
@@ -60,6 +62,7 @@ def allowed(name):
     if name in CONFIG | IMAGES.keys() | {
         "LICENSE", ".gitignore", ".gitattributes", "models/PianoLite/README.md", "requirements.txt",
         "models/DuET/LICENSE-MODEL", "tools/PianoVid-R/LICENSE",
+        "一键安装.cmd", "scripts/cpu.txt",
     }:
         return True
     if any(p.startswith(".") for p in parts[1:]):

@@ -78,12 +78,6 @@
     "version": "2026.12.12",
     "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
   },
-  "deno": {
-    "path": "tools/deno.exe",
-    "source": "https://github.com/denoland/deno/releases/tag/v2.9.10",
-    "version": "2.9.10",
-    "sha256": "428008ea031e5de664a50d321e1f628bde45d6d40d333e861868b1af412340b2"
-  },
   "ffmpeg": {
     "path": "tools/ffmpeg.exe",
     "version": "9.0.2",

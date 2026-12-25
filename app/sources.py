@@ -31,7 +31,7 @@ def can_fetch(meta):
     if origin.get('method')!='download':return False
     try:
         item=parse(origin.get('url',''))
-        return item.key==origin.get('id') and item.site==origin.get('site')
+        return item.site=='B站' and item.key==origin.get('id') and item.site==origin.get('site')
     except (ValueError,TypeError):
         return False
 
@@ -57,11 +57,12 @@ def verify_again(path,origin):
 @contextmanager
 def temporary_video(value,emit=print,local=None,*,fetch=None,verify=None,audio_only=False):
     """Each download belongs to one job. A second app window cannot unlink it."""
+    link=parse(value)
     if local:
         path=Path(local).resolve()
         if not path.is_file():raise ValueError('所选录像不存在。')
         _probe(path,audio_only=audio_only)
-        link=expand(parse(value))
+        link=expand(link)
         item=dict(site=link.site,id=link.key,url=link.url,title=path.stem,
                   method='local',sha256=fingerprint(path),yt_dlp=None)
         emit('直接使用所选录像，不额外保存副本。')
@@ -72,7 +73,7 @@ def temporary_video(value,emit=print,local=None,*,fetch=None,verify=None,audio_o
     parent=os.environ.get('SHIPU_JOB_TEMP') or None
     with TemporaryDirectory(prefix='shipu-video-',dir=parent) as folder:
         opts={'audio_only':True} if audio_only else {}
-        path,item=(fetch or download)(value,emit,root=Path(folder),**opts)
+        path,item=(fetch or download)(link.url,emit,root=Path(folder),**opts)
         path=Path(path).resolve()
         if not path.is_relative_to(Path(folder).resolve()):
             raise ValueError('没有在本次任务的临时目录中找到下载文件。')
@@ -81,8 +82,6 @@ def temporary_video(value,emit=print,local=None,*,fetch=None,verify=None,audio_o
             item=dict(item,audio_only=True,audio_sha256=stream_hash(path,audio=True),temporary=True)
         else:
             item=dict(item,stream_sha256=stream_hash(path),temporary=True)
-            if item.get('site')=='YouTube':
-                item['audio_sha256']=stream_hash(path,audio=True)
         yield path,item
     emit('本次下载的临时音轨已清理。' if audio_only else '本次下载的临时视频已清理。')
 

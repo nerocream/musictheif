@@ -46,15 +46,7 @@ def _register(audio,events,hint):
         yield score,shift,rate,pairs
 
 
-def assign(board,rows,audio,hint=None):
-    """Keep an ambiguous cropped keyboard relative. Never guess an octave."""
-    if not rows:
-        return [],dict(status='no_motion')
-    fixed = board.origin is not None
-    if fixed:
-        choices = [(board.origin,board.sign)]
-    else:
-        choices = [(p,1) for p in range(0,121,12)]+[(p,-1) for p in range(4,125,12)]
+def _rank(choices,rows,audio,hint):
     ranked = []
     if audio:
         for origin,sign in choices:
@@ -64,43 +56,111 @@ def assign(board,rows,audio,hint=None):
             for score,shift,rate,pairs in _register(audio,events,hint):
                 ranked.append((score,origin,sign,shift,rate,pairs,events))
     ranked.sort(key=lambda e:e[0],reverse=True)
+    return ranked
+
+
+def _four_lines(choices,rows,audio,hint):
+    """Find a clock among fragments without using the verification bars to fit it."""
+    anchors=[r for r in rows if r.get('lines')==4 and not r.get('edge_clipped')]
+    if len(anchors)<48 or len(anchors)>.9*len(rows):
+        return None
+    start=anchors[0]['onset_s']
+    def block(r):
+        return int((r['onset_s']-start)/3.)
+    fit=[r for r in anchors if block(r)%2==0]
+    if min(len(fit),len(anchors)-len(fit))<24:
+        return None
+    ranked=_rank(choices,fit,audio,hint)
+    if not ranked:
+        return None
+    score,origin,sign,shift,rate,pairs,_=ranked[0]
+    if len(pairs)<.5*len(fit) or (len(ranked)>1 and ranked[1][0]>=.8*score):
+        return None
+    events=_label(anchors,origin,sign)
+    if len(events)<.9*len(anchors):
+        return None
+    # Match once over the entire shot: an audio onset at a partition edge
+    # must never count in both the fitting and the unseen sequence.
+    pairs=match(audio,events,shift,rate,limit=.065)
+    for parity,count in ((0,len(fit)),(1,len(anchors)-len(fit))):
+        sample=[p for p in pairs if block(p[1])%2==parity]
+        if (len(sample)<max(24,.5*count) or len({r['midi'] for r,_,_ in sample})<6
+                or len({block(b) for _,b,_ in sample})<3):
+            return None
+        error=float(np.median([abs(e) for _,_,e in sample]))
+        if error>.027:
+            return None
+    verification=dict(method='four_lines',observed=len(rows),anchors=len(anchors),
+                      held_out=len(anchors)-len(fit),held_out_matched=len(sample),
+                      held_out_median_ms=round(1000*error,2))
+    return (score,origin,sign,shift,rate,pairs,events),verification
+
+
+def assign(board,rows,audio,hint=None):
+    """Keep an ambiguous cropped keyboard relative. Never guess an octave."""
+    if not rows:
+        return [],dict(status='no_motion')
+    fixed = board.origin is not None
+    if fixed:
+        choices = [(board.origin,board.sign)]
+    else:
+        choices = [(p,1) for p in range(0,121,12)]+[(p,-1) for p in range(4,125,12)]
+    ranked=_rank(choices,rows,audio,hint)
     if ranked:
-        score,origin,sign,shift,rate,pairs,events = ranked[0]
         second = ranked[1][0] if len(ranked)>1 else 0
-        distinct = len({r['midi'] for r,_,_ in pairs})
-        times = sorted(r['onset_s'] for r,_,_ in pairs)
-        matches = len(pairs)
-        # A handful of shared chord tones cannot authorize an entire piece.
-        lo,hi = min(r['midi'] for r in events),max(r['midi'] for r in events)
-        start,end = events[0]['onset_s']-.1,events[-1]['onset_s']+.1
-        audible = [r for r in audio if lo<=r['midi']<=hi and start<=r['onset_s']*rate+shift<=end]
-        stable = (matches>=max(5,.52*len(events),.32*len(audible))
-                  and distinct>=3 and times[-1]-times[0]>=.65 and second<.90*score
-                  and float(np.median([abs(e) for _,_,e in pairs]))<=.037)
-        if stable:
-            for note,bar,residual in pairs:
-                bar.update(input_id=note['input_id'],velocity=note['velocity'],
-                           error_ms=round(1000*residual,2))
-            sound = sorted(r['onset_s'] for r in audible)
-            visual = [(r['onset_s']-shift)/rate for r in events]
-            # Local support is independent of overall match rate. In particular,
-            # never bridge a cut or extrapolate across an unrelated outro.
-            for bar,t in zip(events,visual):
-                def count(values):
-                    return bisect_right(values,t+3.)-bisect_left(values,t-3.)
-                i = bisect_left(times,t)
-                nearby = min(abs(times[j]-t) for j in (i-1,i) if 0<=j<len(times))
-                ok = (nearby<=1.25 and count(times)>=max(3,.48*count(sound),.56*count(visual))
-                      and times[0]-.25<=t<=times[-1]+.25)
-                bar.update(trusted=bool(ok),audio_onset_s=round(t,6),
-                           audio_offset_s=round((bar['offset_s']-shift)/rate,6))
-            return events,dict(status='aligned',origin=origin,sign=sign,geometry=fixed,
-                               matched=matches,rate=round(rate,8),shift_s=round(shift,6),
-                               median_error_ms=round(float(np.median([abs(e) for _,_,e in pairs]))*1000,2))
+        result=_accept(ranked[0],second,audio,fixed)
+        if result is not None:
+            return result
+    if len(audio)>=48 and len(rows)>=54 and not getattr(board,'manual',False):
+        rescue=_four_lines(choices,rows,audio,hint)
+        if rescue is not None:
+            best,verification=rescue
+            result=_accept(best,0,audio,fixed,verification)
+            if result is not None:
+                return result
     if fixed:
         return _label(rows,board.origin,board.sign),dict(
             status='mismatch' if audio else 'visual',origin=board.origin,sign=board.sign)
     return [],dict(status='uncertain')
+
+
+def _accept(candidate,second,audio,fixed,verification=None):
+    score,origin,sign,shift,rate,pairs,events = candidate
+    distinct = len({r['midi'] for r,_,_ in pairs})
+    times = sorted(r['onset_s'] for r,_,_ in pairs)
+    matches = len(pairs)
+    # A handful of shared chord tones cannot authorize an entire piece.
+    lo,hi = min(r['midi'] for r in events),max(r['midi'] for r in events)
+    start,end = events[0]['onset_s']-.1,events[-1]['onset_s']+.1
+    audible = [r for r in audio if lo<=r['midi']<=hi and start<=r['onset_s']*rate+shift<=end]
+    stable = (matches>=max(5,.52*len(events),.32*len(audible))
+              and distinct>=3 and times[-1]-times[0]>=.65 and second<.90*score
+              and float(np.median([abs(e) for _,_,e in pairs]))<=.037)
+    if stable:
+        for note,bar,residual in pairs:
+            bar.update(input_id=note['input_id'],velocity=note['velocity'],
+                       error_ms=round(1000*residual,2))
+        sound = sorted(r['onset_s'] for r in audible)
+        visual = [(r['onset_s']-shift)/rate for r in events]
+        # Local support is independent of overall match rate. In particular,
+        # never bridge a cut or extrapolate across an unrelated outro.
+        for bar,t in zip(events,visual):
+            def count(values):
+                return bisect_right(values,t+3.)-bisect_left(values,t-3.)
+            i = bisect_left(times,t)
+            nearby = min(abs(times[j]-t) for j in (i-1,i) if 0<=j<len(times))
+            ok = (nearby<=1.25 and count(times)>=max(3,.48*count(sound),.56*count(visual))
+                  and times[0]-.25<=t<=times[-1]+.25)
+            if verification:
+                # A noisy shot can confirm an existing attack, never add
+                # unsupported notes or repeated strikes to the review.
+                ok=ok and abs(bar.get('error_ms',float('inf')))<=35.
+            bar.update(trusted=bool(ok),audio_onset_s=round(t,6),
+                       audio_offset_s=round((bar['offset_s']-shift)/rate,6))
+        return events,dict(status='aligned',origin=origin,sign=sign,geometry=fixed,
+                           matched=matches,rate=round(rate,8),shift_s=round(shift,6),
+                           median_error_ms=round(float(np.median([abs(e) for _,_,e in pairs]))*1000,2),
+                           **(verification or {}))
 
 
 def comparison(events,audio):

@@ -8,7 +8,7 @@ from .common import (QFrame, QLabel, QHBoxLayout, Qt, QMessageBox, QApplication,
 def privacy(parent):
     QMessageBox.information(parent,'数据与隐私',
         '本机处理\n本地文件默认在电脑上识别。乐谱、任务记录、原文件位置和设置保存在本机。'
-        '导入链接会访问对应平台，制谱结束后清理临时下载。原始文件由你保管。\n\n'
+        '导入视频链接会访问 B 站，制谱结束后清理临时下载。原始文件由你保管。\n\n'
         '云端辅助\n首次安装默认关闭。配置并启用后，可能向你选择的接口发送局部灰度图。'
         '乐谱片段需要单独开启。获取模型列表和测试识图会立即联网。'
         '密钥由 Windows 凭据管理器保存，可在云端设置中删除。\n\n'
@@ -43,7 +43,7 @@ class Menus(QFrame):
         line.addWidget(self.menu)
         file = self.menu.addMenu('文件')
         file.addAction('选择文件\tCtrl+O',win.browse)
-        file.addAction('导入链接\tCtrl+L',win.focus_link)
+        file.addAction('导入 B 站链接\tCtrl+L',win.focus_link)
         file.addAction('配对录像',win.homepage.pair)
         file.addAction('打开旧任务',win.open_task)
         file.addSeparator()

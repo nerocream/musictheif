@@ -191,14 +191,14 @@ def flow(spring,base,device):
     silent=base/'silent.mkv'
     make(original,silent)
     before=[fingerprint(p) for p in (original,silent)]
-    link='https://www.youtube.com/watch?v=TestId00003'
+    link='https://www.bilibili.com/video/BV1Test00003/?p=1'
     video_files=[]
     def fetch(url,emit,root,*,audio_only=False):
         assert url==link and not audio_only
         dest=root/'local.mkv'
         shutil.copyfile(silent,dest)
         video_files.append(dest)
-        return dest,dict(method='download',site='YouTube',id='TestId00003',url=url,
+        return dest,dict(method='download',site='B站',id='BV1Test00003-P1',url=url,
                          title='画面测试',sha256=fingerprint(dest))
     def verify(root,primary):
         meta=json.loads((root/'run.json').read_text('utf8'))

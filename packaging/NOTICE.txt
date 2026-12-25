@@ -40,7 +40,6 @@ libsndfile 1.2.2　https://github.com/libsndfile/libsndfile/releases/tag/1.2.2
 FFmpeg 9.0.2（独立程序，LGPL-3.0 或更高版本）　https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
 使用官方源代码构建。libaom 等组件说明、许可、构建脚本与来源见 licenses/ffmpeg。完整构建参数可运行 tools/ffmpeg.exe -buildconf 查看。
 yt-dlp 2026.12.12（独立打包程序，GPL-3.0 或更高版本）　https://github.com/yt-dlp/yt-dlp/tree/2026.12.12
-Deno 2.9.10（独立程序，MIT）　https://github.com/denoland/deno/tree/v2.9.10　见 licenses/Deno-MIT.txt。
 ONNX Runtime　https://github.com/microsoft/onnxruntime
 OpenCV　https://opencv.org/
 pypdfium2　https://github.com/pypdfium2-team/pypdfium2

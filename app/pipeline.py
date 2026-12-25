@@ -1,5 +1,6 @@
 """Entry point for a local, file-oriented, restartable piano transcription job."""
 from datetime import datetime
+from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor
 import argparse
 import gc
@@ -174,16 +175,21 @@ def process(src, *, base=DATA/"output", device='auto', title=None, emit=print,
         s=meta['score']
         emit(f"完成 · {s['bars']} 小节 · {s['pdf_pages']} 页 · 用时 {meta['elapsed_s']} 秒")
         return folder
+    sheet_work=ExitStack()
+    sheet_pending=None
     def read_sheet(primary,*,defer=False):
         from scorevideo.workflow import recognize,log_error
         t=stage('scorevideo','正在本机读取画面上的五线谱…')
         try:
-            return recognize(picture,scene,folder,meta,emit,primary=primary,fingers=bool(vision),defer=defer)
+            options={'pending':sheet_pending} if sheet_pending is not None else {}
+            return recognize(picture,scene,folder,meta,emit,primary=primary,
+                             fingers=bool(vision),defer=defer,**options)
         except Exception as exc:
             log_error(folder,meta,emit,exc)
             if primary:
                 raise ValueError('没有可用的演奏音轨。'+meta['scorevideo']['reason']) from exc
         finally:
+            sheet_work.close()
             done(t)
     pool=ThreadPoolExecutor(2,thread_name_prefix='analysis')
     observation=reference=draft_job=None
@@ -250,6 +256,19 @@ def process(src, *, base=DATA/"output", device='auto', title=None, emit=print,
                 torch.cuda.reset_peak_memory_stats()
             done(t)
             if mode == "media" and not silent:
+                if has_sheet and can_overlap(device):
+                    # The optical reader uses the source file and frame size,
+                    # never the shared previews, the MIDI or concurrent metadata.
+                    from compute import cores,memory_tight
+                    if (device=='cuda' or cores()>=12) and not memory_tight(3072):
+                        try:
+                            from scorevideo.workflow import prefetch
+                            def submit_sheet(fn,*args):
+                                return pool.submit(prepare,'sheet_read',fn,*args)
+                            sheet_pending=sheet_work.enter_context(prefetch(picture,scene,emit,submit_sheet))
+                        except (OSError,ImportError,RuntimeError):
+                            # The ordinary sequential reader remains available.
+                            sheet_pending=None
                 t = stage('transkun', f'Transkun v2 No Ext · {device.upper()} · 校验权重并提取音轨…')
                 with warnings.catch_warnings():
                     warnings.filterwarnings("ignore", message=r"torch.utils.checkpoint: the use_reentrant.*")
@@ -445,7 +464,10 @@ def process(src, *, base=DATA/"output", device='auto', title=None, emit=print,
         save()
         raise
     finally:
-        pool.shutdown(wait=True,cancel_futures=True)
+        try:
+            sheet_work.close()
+        finally:
+            pool.shutdown(wait=True,cancel_futures=True)
 
 
 def retry_vision(previous,*,base=None,device='auto',emit=print,cloud=None,offset=None,calibration=None,
@@ -560,7 +582,7 @@ def retry_vision(previous,*,base=None,device='auto',emit=print,cloud=None,offset
 
 def main():
     p = argparse.ArgumentParser(description='音乐小偷 · 音视频 / MIDI → 可编辑乐谱和 PDF')
-    p.add_argument("inputs",nargs='+',help="本地音视频、MIDI、MusicXML、PDF 或 YouTube、B 站单视频链接")
+    p.add_argument("inputs",nargs='+',help="本地音视频、MIDI、MusicXML、PDF 或 B 站单视频链接")
     p.add_argument("--reference-midi",type=Path,help="用同一编配的演奏 MIDI 校准单份 PDF 的力度和踏板")
     p.add_argument("-o","--output",type=Path,default=DATA/"output",help="结果根目录")
     p.add_argument("--device",choices=['auto','cpu','cuda'],default='auto')

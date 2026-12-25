@@ -18,7 +18,7 @@ from pipeline import retry_vision
 from fingering.review import save_json
 
 
-URL='https://www.youtube.com/watch?v=TestId00003'
+URL='https://www.bilibili.com/video/BV1Test00003/?p=1'
 CLIP=ROOT/'tests/春日小练习.mp4'
 
 
@@ -27,14 +27,14 @@ def fetch_audio(url,emit,root,*,audio_only):
     path=root/'clip.mkv'
     subprocess.run([executable('ffmpeg'),'-v','error','-nostdin','-i',CLIP,
                     '-map','0:a:0','-c','copy',path],creationflags=NO_WINDOW,check=True)
-    return path,dict(method='download',id='TestId00003',site='YouTube',url=URL,
+    return path,dict(method='download',id='BV1Test00003-P1',site='B站',url=URL,
                      title='example',sha256=fingerprint(path))
 
 
 class OptionalVision(unittest.TestCase):
     def test_prefer_audio(self):
         with patch('links.executable',side_effect=lambda name: name):
-            for url in (URL,'https://www.bilibili.com/video/BV1Test00004/'):
+            for url in (URL,'https://m.bilibili.com/video/av1234/?p=2'):
                 for only in (True,False):
                     cmd=_command(parse(url),audio_only=only)
                     fmt=cmd[cmd.index('-f')+1]

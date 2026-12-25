@@ -142,8 +142,8 @@ def run(args,base):
     clone=task.parent/'20261223-105959-mkv'
     shutil.copytree(plain,clone)
     save_json(clone/'run.json',dict(record,source=str(base/'gone.mkv'),output=str(clone),
-            origin=dict(method='download',site='YouTube',id='TestId00003',
-            url='https://www.youtube.com/watch?v=TestId00003',audio_only=True,audio_sha256='x'),
+            origin=dict(method='download',site='B站',id='BV1Test00003-P1',
+            url='https://www.bilibili.com/video/BV1Test00003/?p=1',audio_only=True,audio_sha256='x'),
             video_removed=True))
     win.open_score(clone)
     assert '取回视频' in win.detail.supplement.text()

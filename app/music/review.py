@@ -278,7 +278,7 @@ def _waterfall(score,clock,issues,evidence):
                 edit=edit,source='waterfall',midi=p,video_s=event['video_s']))
 
 
-def compile_review(score,clock,plan,duet,audio,waterfall=None,*,alerts=(),sheet=()):
+def compile_review(score,clock,plan,duet,audio,waterfall=None,*,alerts=(),sheet=(),reattacks=()):
     issues = list(alerts)+list(_duet(score,duet))
     issues += list(_audio(score,audio,clock))
     if waterfall:
@@ -291,7 +291,7 @@ def compile_review(score,clock,plan,duet,audio,waterfall=None,*,alerts=(),sheet=
                             detail=item['detail']+' 画面谱也有该音，已取消删音建议。')
     starts = [b.start for b in score.bars]
     for e in score.audio:
-        if e['input_id'] in score.by_id:
+        if e['input_id'] in score.by_id or e['input_id'] in reattacks:
             continue
         b = score.bars[max(0,bisect_right(starts,float(clock.quarter(e['onset_s'])))-1)]
         issues.append(_issue('音符','演奏按键未单独记谱',b.number,

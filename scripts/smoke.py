@@ -7,13 +7,13 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
-    ['tests/test_youtube_import.py'],
+    ['tests/test_bilibili_import.py'],
     ['tests/test_zip_install.py'],
     ['tests/test_editor_location.py'],
     ['tests/vision/test_completion.py'],
     ['tests/vision/test_responses.py'],
     ['tests/test_release_privacy.py'],
-    ['tests/vision/test_components.py', 'Links.test_youtube', 'Links.test_bili',
+    ['tests/vision/test_components.py', 'Links.test_platform_boundary', 'Links.test_bili',
      'Links.test_reject', 'Links.test_partial_and_interrupted_download'],
 ]
 

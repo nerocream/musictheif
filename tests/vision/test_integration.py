@@ -1,6 +1,5 @@
 """Headless Windows UI test. Local files, no platform connections, no simulated inference."""
 from pathlib import Path
-from functools import partial
 import sys
 import time
 import tkinter as tk
@@ -50,9 +49,8 @@ def run(work):
         print('Manual calibration + KeyNet OK')
         # A rights holder can explicitly associate a local copy with a URL.
         # This deliberately synthetic ID is never sent to any website.
-        url='https://youtu.be/TestId00002'
-        ref=partial(pipeline.download,root=work/'offline_cache')
-        with patch('pipeline.download',ref):
+        url='https://www.bilibili.com/video/BV1Test00002/?p=1'
+        with patch('pipeline.download',side_effect=AssertionError('unexpected network access')) as fetch:
             ui.add([url])
             root.update()
             assert ui.selected()['link']
@@ -71,9 +69,10 @@ def run(work):
             with patch('desktop.os.startfile') as open_file:
                 ui.open('pdf')
                 open_file.assert_called_once_with(out/'fingering_draft.pdf')
-            cached,source=ref(url,lambda x:None)
-            assert source==result['origin'] and cached==Path(result['source'])
-            print('Explicit local association, queue isolation and offline cache OK')
+            fetch.assert_not_called()
+            assert result['origin']['site']=='B站' and result['origin']['url']==url
+            assert Path(result['source'])==video and result['origin']['sha256']==fingerprint(video)
+            print('Explicit local association and queue isolation OK')
         before={p:fingerprint(p) for p in out.glob('score.*')}
         before[out/'performance.mid']=fingerprint(out/'performance.mid')
         rev=Review(root,out,on_midi=lambda p:ui.add([p]))

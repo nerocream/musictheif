@@ -163,8 +163,8 @@ def test_recall(w,work,paired,clip):
     folder=work/'output/review/temp'
     shutil.copytree(paired,folder)
     meta=load_json(folder/'run.json')
-    meta['origin']=dict(method='download',url='https://youtu.be/TestId00003',site='YouTube',
-                        id='TestId00003',sha256=fingerprint(clip))
+    meta['origin']=dict(method='download',url='https://www.bilibili.com/video/BV1Test00003/?p=1',site='B站',
+                        id='BV1Test00003-P1',sha256=fingerprint(clip))
     meta['video_removed']=True
     (folder/'run.json').write_text(json.dumps(meta,ensure_ascii=False),encoding='utf8')
     def provide(url,emit,root):
@@ -248,7 +248,7 @@ def more_formats(w,work,first):
 def test_abort_video(w):
     video=WORK/'tests/春日小练习.mp4'
     before=fingerprint(video)
-    index=w.jobs.add('https://youtu.be/TestId00003',local_copy=str(video),cloud=False)
+    index=w.jobs.add('https://www.bilibili.com/video/BV1Test00003/?p=1',local_copy=str(video),cloud=False)
     wait(lambda:w.jobs.active==index and w.jobs.scratch is not None)
     holder=Path(w.jobs.scratch.name)
     sample=holder/'interrupted'
@@ -267,7 +267,7 @@ def test_link_recovery(w):
     from ui.jobs import Task
     assert DATA.parent==WORK/'.build'
     save_settings(Settings(enabled=False))
-    url='https://www.youtube.com/watch?v=TestId00003'
+    url='https://www.bilibili.com/video/BV1Test00003/?p=1'
     task=Task(dict(src=url,vision=True,cloud=False),'模拟受限链接',state='未完成')
     task.message('模拟 HTTP 403')
     w.jobs.tasks.append(task)
@@ -283,7 +283,7 @@ def test_link_recovery(w):
     linked=w.jobs.tasks[-1]
     assert linked.state=='已完成',linked.log[-4:]
     meta=load_json(linked.dest/'run.json')
-    assert meta['origin']['method']=='local' and meta['origin']['site']=='YouTube'
+    assert meta['origin']['method']=='local' and meta['origin']['site']=='B站'
     assert meta['scene']['hands']=='absent' and 'vision' not in meta
     assert '演奏者的手' in linked.notes[0] and w.detail.notice_text.text()==linked.notes[0]
     assert (linked.dest/'score.pdf').is_file()
@@ -313,10 +313,11 @@ def run(work):
     with patch.object(w.homepage,'paste') as paste:
         w.keyPressEvent(QKeyEvent(QEvent.KeyPress,Qt.Key_V,Qt.ControlModifier))
         assert paste.call_count==1
+    assert w.homepage.link.placeholderText()=='粘贴 B 站视频链接'
     w.homepage.link.setText('https://example.org')
     assert not w.homepage.go.isEnabled()
-    w.homepage.link.setText('https://youtu.be/TestId00003')
-    assert w.homepage.go.isEnabled() and 'YouTube' in w.homepage.hint.text()
+    w.homepage.link.setText('https://www.bilibili.com/video/BV1Test00003/?p=1')
+    assert w.homepage.go.isEnabled() and 'B站' in w.homepage.hint.text()
     w.homepage.link.clear()
     w.homepage.highlight(True)
     assert '松开' in w.homepage.invite.text()

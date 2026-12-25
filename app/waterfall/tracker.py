@@ -19,6 +19,12 @@ def _mask_score(band,top,y,t,regions,w,h):
             band[a:b,round(x0*w):round(x1*w)] = 0
 
 
+def _contrast(bgr,threshold):
+    """Exactly max(B,G,R)>threshold without reducing a strided channel axis."""
+    mask=cv2.inRange(bgr,(0,0,0),(threshold,)*3)
+    return cv2.bitwise_not(mask,dst=mask)
+
+
 def bar_evidence(frame,board,t,regions,background):
     """Cheap screen for vertical rectangles near the keybed. Colour is optional."""
     d,y = board.step,board.line
@@ -31,8 +37,8 @@ def bar_evidence(frame,board,t,regions,background):
     kernel = np.ones((1,int(d*1.6)//2*2+1),np.uint8)
     light = cv2.morphologyEx(roi,cv2.MORPH_TOPHAT,kernel)
     dark = cv2.morphologyEx(roi,cv2.MORPH_BLACKHAT,kernel)
-    mask = (np.maximum(light.max(axis=2),dark.max(axis=2))>55).astype(np.uint8)
-    changed = cv2.absdiff(roi,background[top:bottom]).max(axis=2)>36
+    mask = _contrast(cv2.max(light,dark),55)
+    changed = _contrast(cv2.absdiff(roi,background[top:bottom]),36)
     _mask_score(mask,top,bottom,t,regions,board.width,board.height)
     mask = cv2.morphologyEx(mask,cv2.MORPH_OPEN,np.ones((max(3,round(d*.56)),3),np.uint8))
     _,_,stats,_ = cv2.connectedComponentsWithStats(mask)
@@ -40,7 +46,7 @@ def bar_evidence(frame,board,t,regions,background):
     for x,r,w,h,area in stats[1:]:
         if (board.left<=x+w*.5<board.right and .24*d<=w<=1.35*d
                 and h>=max(.81*d,w*1.04) and area>=w*h*.61
-                and changed[r:r+h,x:x+w].mean()>.42):
+                and cv2.countNonZero(changed[r:r+h,x:x+w])/float(w*h)>.42):
             count+=1
     return count
 
@@ -104,8 +110,7 @@ def _background(samples,rows,start,end,step):
     return image
 
 
-def _spans(row,mask,step):
-    edges = np.flatnonzero(np.diff(mask.astype(np.int8),prepend=0,append=0))
+def _spans(row,edges,step):
     for a,b in zip(edges[::2],edges[1::2]):
         if b-a<.22*step or b-a>6*step:
             continue
@@ -141,10 +146,11 @@ class Lines:
         self.count = 0
         self.periods = []
 
-    def _columns(self,row,mask):
+    def _columns(self,row,edges):
         d = self.board.step
-        for a,b in _spans(row,mask,d):
-            if b-a>=1.025*d:
+        for a,b in _spans(row,edges,d):
+            # The two outer edges can round inward by one pixel in total.
+            if b-a>=max(d,1.025*d-1):
                 # Same-colour neighbouring black and white bars may overlap.
                 # Both exposed outer edges must fit the *two* lane centres;
                 # the midpoint of the union drifts towards the wider white key.
@@ -179,15 +185,19 @@ class Lines:
         diff = cv2.absdiff(raw,self.background)
         # Max channel contrast also admits pale grey note bars. Do not use
         # brightness changes within the keyboard as a second independent vote.
-        mask = (diff.max(axis=2)>50).astype(np.uint8)
+        mask = _contrast(diff,50)
         for region in self.regions:
             if region['start_s']<=t<region['end_s']:
                 a,b,c,e = region['box']
                 keep = (self.rows>=b*self.board.height)&(self.rows<e*self.board.height)
                 mask[keep,round(a*self.board.width):round(c*self.board.width)] = 0
+        # Padding keeps bars touching either frame edge. Find transitions for
+        # all strips together instead of building four int64 difference arrays.
+        padded=cv2.copyMakeBorder(mask,0,0,1,1,cv2.BORDER_CONSTANT,value=0)
+        transitions=padded[:,:-1]!=padded[:,1:]
         for j,(row,active) in enumerate(zip(raw,self.open)):
             seen = set()
-            for k,x in self._columns(row,mask[j]):
+            for k,x in self._columns(row,np.flatnonzero(transitions[j]).tolist()):
                 key = self.keys[k]
                 if key in seen:
                     continue
@@ -339,28 +349,47 @@ def _decode(lines):
     # and that neighbour has an independently sustained leading edge.
     centres = dict(zip(lines.keys,lines.x))
     times = [e['onset_s'] for e in events]
-    def fragment(r):
-        if r['lines']>=4 or r['offset_s']-r['onset_s']>1.25*period:
+    def fragment(r,previous):
+        # A merged black/white edge may separate for only one frame when
+        # one key is released. Verify both neighbouring bars independently.
+        tail=(previous is not None and previous['lines']==4 and previous['reliable']
+              and previous['offset_s']-previous['onset_s']>=4*period
+              and abs(r['onset_s']-previous['offset_s'])<=.6*period
+              and r['lines']==2 and r['offset_s']-r['onset_s']<=1.6*period)
+        if r['lines']>=4 or not tail and r['offset_s']-r['onset_s']>1.25*period:
             return False
         dx = r['x']-centres[r['lane']]
-        if abs(dx)<.09*lines.board.step:
+        if not tail and abs(dx)<.09*lines.board.step:
             return False
         a = bisect_left(times,r['onset_s']-min(.14,3*period))
         b = bisect_left(times,r['onset_s']+1.2*period)
         for other in events[a:b]:
             side = other['lane']-r['lane']
-            if (abs(side)!=1 or dx*side<=0 or not other['reliable']
-                    or other['offset_s']-other['onset_s']<3*period):
+            duration=other['offset_s']-other['onset_s']
+            # A letter can break the trailing edge of a long bar. Only let
+            # that bar veto a one-frame shard when all four leading edges
+            # were observed and the shard sits inside the neighbouring bar.
+            contained=(r['lines']==2 and abs(dx)>=.15*lines.board.step
+                       and other['lines']==4 and not other['edge_clipped']
+                       and duration>=5*period and other['onset_s']<=r['onset_s']
+                       and other['offset_s']>=r['offset_s'])
+            if abs(side)!=1 or duration<3*period:continue
+            trailing=(tail and other['lines']==4 and other['reliable']
+                      and 0<=r['onset_s']-other['onset_s']<=1.25*period
+                      and other['offset_s']>=r['offset_s']+period)
+            if not trailing and (dx*side<.09*lines.board.step or not (other['reliable'] or contained)
+                                 or r['offset_s']-r['onset_s']>1.25*period):
                 continue
             one,two = np.array(r['rgb'],float),np.array(other['rgb'],float)
-            if np.abs(one/max(1.,one.sum())-two/max(1.,two.sum())).sum()<.30:
+            limit=.18 if trailing or not other['reliable'] else .30
+            if np.abs(one/max(1.,one.sum())-two/max(1.,two.sum())).sum()<limit:
                 return True
         return False
     last,result = {},[]
     for r in events:
-        if fragment(r):
-            continue
         early = last.get(r['lane'])
+        if fragment(r,early):
+            continue
         if early:
             if r['onset_s']-early['onset_s']<max(.027,period*.9):
                 continue

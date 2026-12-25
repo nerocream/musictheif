@@ -151,8 +151,7 @@ def build_runtime(no_cpu=False):
     print('Local tools')
     path='tools/mscore-dist/MuseScore 4'
     tree(ROOT/path,OUT/path)
-    for path in ('tools/yt-dlp.exe','tools/deno.exe'):
-        copy(ROOT/path,OUT/path)
+    copy(ROOT/'tools/yt-dlp.exe',OUT/'tools/yt-dlp.exe')
     for path in ('tools/DuET/LICENSE','tools/DuET/LICENSE-MODEL','tools/DuET/THIRD_PARTY_NOTICES.md'):
         copy(ROOT/path,OUT/'licenses'/'DuET'/Path(path).name)
     print('Offline runtime complete')
@@ -192,7 +191,6 @@ def build_ui():
         copy(ROOT/'packaging/licenses/piano'/notice,OUT/'licenses/piano'/notice)
     for name,alias in [('COPYING','GPL-3.0.txt'),('COPYING.LESSER','LGPL-3.0.txt')]:
         copy(SITE/'verovio-6.5.0.dist-info/licenses'/name,OUT/'licenses'/alias)
-    copy(ROOT/'packaging/licenses/Deno-MIT.txt',OUT/'licenses/Deno-MIT.txt')
     copy(ROOT/'tools/mscore-dist/MuseScore 4/sound/MS Basic_License.md',
          OUT/'tools/mscore-dist/MuseScore 4/sound/MS Basic_License.md')
     build_models()
@@ -219,7 +217,7 @@ def verify(base=None):
     base=Path(base or OUT)
     assert (base/(PRODUCT+'.exe')).is_file()
     assert (base/'icon.ico').read_bytes()==(ROOT/'packaging/icon.ico').read_bytes()
-    for notice in ('GPL-3.0.txt','LGPL-3.0.txt','Deno-MIT.txt'):
+    for notice in ('GPL-3.0.txt','LGPL-3.0.txt'):
         assert (base/'licenses'/notice).is_file(),notice
     site=base/'runtime/Lib/site-packages'
     for source in (ROOT/'app').rglob('*.py'):

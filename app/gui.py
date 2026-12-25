@@ -51,7 +51,7 @@ def launch():
         window.homepage.link.clear()
         for component in ('duet','transkun','pianolite','mediapipe','keynet','pianolite_code','comparison','piano','homr'):
             bundle(component)
-        for tool in ('ffmpeg','musescore','yt_dlp','deno'): executable(tool)
+        for tool in ('ffmpeg','musescore','yt_dlp'): executable(tool)
         from ui.livescore import System,toolkit
         probe=System(toolkit(),'<score-partwise version="4.0"><part-list><score-part id="P1">'
                      '<part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1">'

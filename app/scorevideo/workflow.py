@@ -1,5 +1,8 @@
 """Local score-video edition. Every comparison is advisory, never an edit to audio."""
 import json
+from contextlib import contextmanager,nullcontext
+from concurrent.futures import wait
+from threading import Event
 import os
 from pathlib import Path
 import subprocess
@@ -83,8 +86,37 @@ def publish_report(folder,meta,report):
     meta['scorevideo']=dict(info,report_sha256=fingerprint(path))
 
 
-def recognize(source,scene,folder,meta,emit,*,primary=False,fingers=False,defer=False):
+def _scratch():
+    return tempfile.TemporaryDirectory(prefix='sheet-',dir=os.environ.get('SHIPU_JOB_TEMP'))
+
+
+def _read(source,scene,work,emit):
     from .capture import capture
+    rows,stats=capture(source,scene,work,emit)
+    if not rows:raise ValueError('未找到清晰、稳定的数字五线谱。')
+    return _infer(work,rows,emit),stats
+
+
+@contextmanager
+def prefetch(source,scene,emit,submit):
+    """Read the local staff strips only. No access to job metadata or outputs."""
+    with _scratch() as temp:
+        work=Path(temp)
+        stop=Event()
+        def progress(text):
+            if stop.is_set():
+                raise InterruptedError('制谱任务已结束。')
+            emit(text)
+        future=submit(_read,source,scene,work,progress)
+        try:
+            yield work,future
+        finally:
+            stop.set()
+            if not future.cancel():
+                wait([future])
+
+
+def recognize(source,scene,folder,meta,emit,*,primary=False,fingers=False,defer=False,pending=None):
     from .notation import decode
     from .timing import printed as read_tempo,cursor_times
     from .clock import reference
@@ -92,11 +124,9 @@ def recognize(source,scene,folder,meta,emit,*,primary=False,fingers=False,defer=
     dest=folder/'scorevideo'
     dest.mkdir(exist_ok=True)
     target=folder if primary else dest
-    with tempfile.TemporaryDirectory(prefix='sheet-',dir=os.environ.get('SHIPU_JOB_TEMP')) as temp:
+    with (_scratch() if pending is None else nullcontext(pending[0])) as temp:
         work=Path(temp)
-        rows,stats=capture(source,scene,work,emit)
-        if not rows:raise ValueError('未找到清晰、稳定的数字五线谱。')
-        rows=_infer(work,rows,emit)
+        rows,stats=(_read(source,scene,work,emit) if pending is None else pending[1].result())
         xml,bars,notes=decode(work/'raw.musicxml',rows,meta['title'])
         bpm=read_tempo(work,rows,xml)
         printed=[]

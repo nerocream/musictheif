@@ -35,7 +35,7 @@ class Studio:
         root.title('音乐小偷  ·  本地工作台')
         root.configure(bg=PAPER)
         root.protocol('WM_DELETE_WINDOW', self.close)
-        self.status = tk.StringVar(value='添加文件，或粘贴 YouTube、B 站视频链接。')
+        self.status = tk.StringVar(value='添加文件，或粘贴 B 站视频链接。')
         self.address = tk.StringVar()
         self.edition=tk.StringVar(value='原稿')
         self.edition_job=None
@@ -72,7 +72,7 @@ class Studio:
                  fg=SUBTLE,font=(FACE,10),anchor='w').pack(fill='x',pady=(7,12))
         links=tk.Frame(outer,bg=PAPER)
         links.pack(fill='x',pady=(0,11))
-        tk.Label(links,text='YouTube / B 站',bg=PAPER,fg=INK,font=(FACE,10)).pack(side='left')
+        tk.Label(links,text='B 站视频',bg=PAPER,fg=INK,font=(FACE,10)).pack(side='left')
         self.import_button=self.button(links,'导入并扒谱',self.import_now,primary=True)
         self.import_button.pack(side='right')
         self.entry=tk.Entry(links,textvariable=self.address,font=(FACE,10),fg=INK,relief='flat',

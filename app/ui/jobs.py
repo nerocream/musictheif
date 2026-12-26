@@ -9,9 +9,10 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject,Signal,QTimer,QProcess,QProcessEnvironment
 from PySide6.QtWidgets import QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QLabel,QProgressBar,QPlainTextEdit
-from PySide6.QtGui import QColor,QPalette
+from PySide6.QtGui import QColor,QPalette,QKeySequence,QShortcut
 from PySide6.QtWidgets import QStyledItemDelegate,QStyleOptionViewItem
 from .common import *
+from .job_request import request_bytes
 from completion import completion_notes
 from fingering.review import save_json
 from links import URL,parse
@@ -36,6 +37,15 @@ def describe(src):
 def display_time(seconds):
     n=max(0,round(seconds))
     return f'{n//60:02d}:{n%60:02d}'
+
+
+def analysis_fraction(msg):
+    # Progress text is advisory. Ignore broken, truncated or unbounded numbers.
+    value=r'([0-9]{1,9}(?:\.[0-9]{1,9})?)'
+    match=re.search('已分析 '+value+' / '+value+r'(?![\d.])',msg)
+    if match and float(match[2])>0:
+        return min(1.,float(match[1])/float(match[2]))
+    return None
 
 
 class CellStyle(QStyledItemDelegate):
@@ -98,6 +108,7 @@ class Task:
     error:str=''
     parallel:bool=False
     notes:tuple=()
+    removing:bool=False
     def elapsed(self):
         return (self.ended or time.monotonic())-self.started if self.started else 0.
     def message(self,msg):
@@ -122,20 +133,20 @@ class Task:
                 self.phase='核对画面'
                 self.pct=max(65,self.pct)
             else:
-                m=re.search(r'已分析 ([\d.]+) / ([\d.]+)',msg)
-                if m and float(m[2])>0:
-                    self.pct=max(self.pct,40+min(41,int(float(m[1])/float(m[2])*41)))
+                fraction=analysis_fraction(msg)
+                if fraction is not None:
+                    self.pct=max(self.pct,40+int(fraction*41))
                 elif '已处理第' in msg and self.pct<58:
                     self.pct+=2
                 elif 'MuseScore' in msg:
                     self.pct=max(self.pct,58)
             return
         if str(self.args.get('src','')).lower().endswith('.pdf'):
-            step=re.search(r'(第|谱行) (\d+) / (\d+)',msg)
+            step=re.search(r'(第|谱行) ([0-9]{1,9}) / ([0-9]{1,9})(?!\d)',msg)
             if step and int(step[3]):
                 start,span=(2,8) if step[1]=='第' else (10,77)
                 self.phase='读取 PDF' if start==2 else f'识谱 {step[2]} / {step[3]}'
-                self.pct=max(self.pct,start+round(span*int(step[2])/int(step[3])))
+                self.pct=max(self.pct,start+min(span,round(span*int(step[2])/int(step[3]))))
             elif '正在对照 PDF' in msg or '正在核对演奏' in msg:
                 self.phase='核对原谱'
                 self.pct=max(self.pct,89)
@@ -178,11 +189,8 @@ class Task:
             self.pct=max(63,self.pct)
         elif 'PianoLite' in msg:
             self.phase='识别指法'
-            m=re.search(r'已分析 ([\d.]+) / ([\d.]+)',msg)
-            if m and float(m[2])>0:
-                self.pct=max(self.pct,68+min(23,int(float(m[1])/float(m[2])*23)))
-            else:
-                self.pct=max(self.pct,68)
+            fraction=analysis_fraction(msg)
+            self.pct=max(self.pct,68+int((fraction or 0)*23))
         elif '核对双窗口' in msg or '指尖复核' in msg:
             self.phase='指尖复核'
             self.pct=max(self.pct,94)
@@ -235,6 +243,12 @@ class Jobs(QObject):
         task.started=time.monotonic()
         task.message('正在启动独立识别进程…')
         proc=self.proc=QProcess(self)
+        try:
+            self.payload=request_bytes(task.args)
+        except (TypeError,ValueError,OverflowError,RecursionError):
+            task.error='任务参数无效，请检查文件路径、偏移和校准设置后重新导入。'
+            self.finish(-1,drain=False)
+            return
         proc.setWorkingDirectory(str(ROOT))
         env=QProcessEnvironment.systemEnvironment()
         for key in ('QT_PLUGIN_PATH','QT_QPA_PLATFORM','QT_QPA_PLATFORM_PLUGIN_PATH','QML2_IMPORT_PATH'):
@@ -245,7 +259,7 @@ class Jobs(QObject):
             self.scratch=TemporaryDirectory(prefix='shipu-job-')
         except OSError:
             task.error='无法建立临时目录，请检查临时磁盘的空间和写入权限。'
-            self.finish(-1)
+            self.finish(-1,drain=False)
             return
         env.insert('SHIPU_JOB_TEMP',self.scratch.name)
         proc.setProcessEnvironment(env)
@@ -268,8 +282,11 @@ class Jobs(QObject):
 
     def deliver(self):
         if not self._current():return
-        self.proc.write((json.dumps(self.tasks[self.active].args,ensure_ascii=False)+'\n').encode('utf8'))
-        self.proc.closeWriteChannel()
+        try:
+            if self.proc.write(self.payload)!=len(self.payload):
+                self.tasks[self.active].error='无法将任务参数完整发送给识别进程。'
+        finally:
+            self.proc.closeWriteChannel()
 
     def receive(self):
         if not self._current():return
@@ -298,11 +315,12 @@ class Jobs(QObject):
     def failed_start(self,error):
         if self._current() and error==QProcess.FailedToStart:
             self.tasks[self.active].error='引擎无法启动，请检查应用运行环境。'
-            self.finish(-1)
+            self.finish(-1,drain=False)
 
-    def finish(self,code,*args):
+    def finish(self,code,*args,drain=True):
         if not self._current():return
-        self.receive()
+        if drain:self.receive()
+        self.payload=b''
         index=self.active
         task=self.tasks[index]
         task.ended=time.monotonic()
@@ -328,7 +346,10 @@ class Jobs(QObject):
             m=load_json(task.dest/'run.json',{})
             if not isinstance(m,dict):m={}
             if isinstance(m.get('title'),str) and m['title'].strip():task.name=m['title']
-            task.notes=completion_notes(m,task.args)
+            try:
+                task.notes=completion_notes(m,task.args)
+            except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+                task.notes=('制谱已完成，部分识别记录无法读取。',)
             task.phase=f'{len(task.notes)} 项制谱提示' if task.notes else '已完成'
             task.log.extend('制谱提示 · '+note for note in task.notes)
         else:
@@ -344,9 +365,30 @@ class Jobs(QObject):
             self.scratch=None
         self.proc=None
         self.active=-1
+        if task.removing:
+            # Keep the active row until the worker exits and its scratch files
+            # have been released. No result navigation for a removed task.
+            self.tasks.pop(index)
         self.changed.emit()
-        self.completed.emit(index)
+        if not task.removing:self.completed.emit(index)
         QTimer.singleShot(0,self.start_next)
+
+    def index_of(self,task):
+        # A confirmation dialog may process other signals. Identical imports
+        # are different jobs even when every dataclass field matches.
+        return next((i for i,t in enumerate(self.tasks) if t is task),-1)
+
+    def remove(self,task):
+        i=self.index_of(task)
+        if i<0 or task.removing:return
+        if i==self.active:
+            task.removing=True
+            self.changed.emit()
+            self.cancel(i)
+            return
+        self.tasks.pop(i)
+        if self.active>i:self.active-=1
+        self.changed.emit()
 
     def cancel(self,i):
         if i==self.active and self.proc:
@@ -368,13 +410,15 @@ class QueuePanel(QWidget):
         self.timer.setInterval(1000)
         layout.addLayout(header('任务队列','',
                                 button('添加素材',window.home,'primary','add')))
-        self.table=table(['曲目或来源','状态','当前阶段','用时'],[0,92,132,88])
-        # Jobs keeps append-only IDs for the worker. Only the table runs newest first.
-        self.task_indices=range(0)
+        self.table=table(['曲目或来源','状态','当前阶段','用时','操作'],[0,92,132,88,60])
+        self.rows=()
+        self.table.setFocusPolicy(Qt.StrongFocus)
+        shortcut=QShortcut(QKeySequence(Qt.Key_Delete),self.table,activated=self.remove_current)
+        shortcut.setContext(Qt.WidgetShortcut)
         # Selecting an earlier running job must not scroll new arrivals out of view.
         self.table.setAutoScroll(False)
         self.table.currentCellChanged.connect(self.select)
-        self.table.cellDoubleClicked.connect(self.show_result)
+        self.table.cellDoubleClicked.connect(lambda row,col:self.show_result() if col!=4 else None)
         panel,inside=card(12,2)
         inside.addWidget(self.table)
         self.empty=label('还没有任务，选择「添加素材」开始。',14,MUTED)
@@ -433,37 +477,48 @@ class QueuePanel(QWidget):
         self.log.setVisible(show)
         self.details.setText('  收起记录' if show else '  查看记录')
 
-    def current_index(self):
+    def current(self):
         row=self.table.currentRow()
-        return self.task_indices[row] if 0<=row<len(self.task_indices) else -1
+        return self.rows[row] if 0<=row<len(self.rows) else None
 
     def select_task(self,index):
-        if index in self.task_indices:
-            self.table.selectRow(self.task_indices.index(index))
-
-    def current(self):
-        i=self.current_index()
-        return self.jobs.tasks[i] if 0<=i<len(self.jobs.tasks) else None
+        if 0<=index<len(self.rows):
+            self.table.selectRow(len(self.rows)-1-index)
 
     def populate(self):
         t=self.table
-        # The list may already contain a new job. Read the old selection
-        # through the previous display order before rebuilding the rows.
-        old=self.current_index()
-        added=len(self.jobs.tasks)>len(self.task_indices)
-        self.task_indices=range(len(self.jobs.tasks)-1,-1,-1)
+        # Display newest first. Keep the selected object and each row's
+        # delete button attached to the same task across insertions/removals.
+        old=self.current()
+        row=t.currentRow()
+        rows=tuple(reversed(self.jobs.tasks))
+        added=len(rows)>len(self.rows)
         t.blockSignals(True)
-        t.setRowCount(len(self.task_indices))
-        self.empty.setVisible(not self.jobs.tasks)
-        self.table.setVisible(bool(self.jobs.tasks))
-        for i,index in enumerate(self.task_indices):
-            task=self.jobs.tasks[index]
+        if len(rows)<len(self.rows):
+            remaining={id(task) for task in rows}
+            for i in reversed(range(len(self.rows))):
+                if id(self.rows[i]) not in remaining:t.removeRow(i)
+        while t.rowCount()<len(rows):t.insertRow(0)
+        self.rows=rows
+        self.empty.setVisible(not rows)
+        t.setVisible(bool(rows))
+        for i,task in enumerate(rows):
             set_cell(t,i,0,task.name,ico='music')
             set_cell(t,i,1,task.state,PRIMARY if task.state in ('已完成','处理中') else MUTED)
-            set_cell(t,i,2,task.phase,'notice' if task.notes else MUTED,tip='\n'.join(task.notes))
+            set_cell(t,i,2,'正在停止…' if task.removing else task.phase,
+                     'notice' if task.notes else MUTED,tip='\n'.join(task.notes))
             set_cell(t,i,3,display_time(task.elapsed()),MUTED)
-        if old in self.task_indices:self.select_task(old)
-        elif self.task_indices:t.selectRow(0)
+            remove=t.cellWidget(i,4)
+            if remove is None:
+                remove=button('',lambda target=task:self.remove_task(target),'tool','trash')
+                t.setCellWidget(i,4,remove)
+            remove.setEnabled(not task.removing)
+            remove.setAccessibleName('删除任务 '+task.name)
+            remove.setToolTip('停止并删除任务' if task.state in ('处理中','等待中')
+                              else '删除任务记录，保留乐谱和原文件')
+        selected=self.jobs.index_of(old)
+        if selected>=0:self.select_task(selected)
+        elif rows:t.selectRow(min(max(0,row),len(rows)-1))
         if added:t.scrollToTop()
         t.blockSignals(False)
         self.select()
@@ -472,14 +527,20 @@ class QueuePanel(QWidget):
     def select(self,*args):
         task=self.current()
         self.detail.setVisible(task is not None)
-        if not task:return
+        if not task:
+            self.title.clear()
+            self.title.setToolTip('')
+            self.now.clear()
+            self.now.setToolTip('')
+            self.log.clear()
+            return
         self.title.setText(task.name)
         self.title.setToolTip(task.name)
         self.progress.setValue(task.pct)
         self.now.setText(task.notes[0] if task.notes else task.error or (task.log[-1] if task.log else '等待处理…'))
         self.now.setToolTip('\n'.join(task.notes))
         self.go.setVisible(task.state=='已完成' or bool(task.dest and (task.dest/'score.pdf').is_file()))
-        self.stop.setVisible(task.state in ('处理中','等待中'))
+        self.stop.setVisible(not task.removing and task.state in ('处理中','等待中'))
         failed=task.state in ('已取消','未完成')
         self.retry.setVisible(failed)
         self.associate.setVisible(failed and bool(URL.search(task.args['src'])))
@@ -488,13 +549,14 @@ class QueuePanel(QWidget):
 
     def tick(self):
         i=self.jobs.active
-        if i in self.task_indices:
-            self.table.item(self.task_indices.index(i),3).setText(display_time(self.jobs.tasks[i].elapsed()))
+        if 0<=i<len(self.rows):
+            self.table.item(len(self.rows)-1-i,3).setText(display_time(self.jobs.tasks[i].elapsed()))
 
     def update_log(self,i,msg):
-        if i not in self.task_indices:return
+        if not 0<=i<len(self.rows):return
         task=self.jobs.tasks[i]
-        self.table.item(self.task_indices.index(i),2).setText(task.phase)
+        if task.removing:return
+        self.table.item(len(self.rows)-1-i,2).setText(task.phase)
         if self.current() is task:
             self.now.setText(msg)
             if not msg.startswith('输出目录 '):self.log.appendPlainText(msg)
@@ -506,10 +568,20 @@ class QueuePanel(QWidget):
         if task and task.dest and (task.dest/'score.pdf').is_file():
             self.window.open_score(task.dest,notices=task.notes)
 
+    def remove_current(self):
+        self.remove_task(self.current())
+
+    def remove_task(self,task):
+        if not task or task.removing or self.jobs.index_of(task)<0:return
+        if task.state in ('处理中','等待中'):
+            if not question(self,'删除任务',f'停止并删除「{task.name}」？\n原文件和已生成的乐谱会保留。'):
+                return
+        self.jobs.remove(task)
+
     def cancel(self):
-        index=self.current_index()
-        if index>=0 and question(self,'取消任务','停止当前识别并保留已完成的结果？'):
-            self.jobs.cancel(index)
+        task=self.current()
+        if task and question(self,'取消任务','停止当前识别并保留已完成的结果？'):
+            self.jobs.cancel(self.jobs.index_of(task))
 
     def again(self,copy=None,*,item=None):
         if item is None:item=self.current()

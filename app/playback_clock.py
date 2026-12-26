@@ -81,20 +81,37 @@ class SynthClock:
             self._send(max(0,tick))
 
 
+class SilentStart(OSError):
+    def __init__(self,position):
+        self.position=position
+        super().__init__('钢琴音源未能发声，请切换音色或检查音源文件。')
+
+
 class ScheduledRun:
     """Bound outstanding work, including on very long scores and rapid seeks."""
     AHEAD_MS=2000
     LEAD_MS=15
-    REFILL_S=.10
+    REFILL_S=.04
+    STALL_S=.55
+    ROUTE_S=1.
 
     def __init__(self,clock,run):
         self.clock=clock
         self.run=run
         self.last_tick=clock.tick()
-        self.stalled_since=None
+        now=monotonic()
+        self.advanced_at=now
+        self.route_check=now+self.ROUTE_S
+        self.retried_at=None
+        piano=getattr(clock,'piano',None)
+        self.sounding=getattr(piano,'sounding',None) if getattr(piano,'driver',None) else None
+        self.first_sound=None
+        self.misses=0
+        self.last_check=None
         self.first=self.last_tick+self.LEAD_MS
         self.speed=run.speed
         self._seek(run.offset)
+        run.sync_audio(run.offset,0.)
 
     def _seek(self,position):
         self.offset=position
@@ -136,7 +153,7 @@ class ScheduledRun:
             self.applied=bisect_right(line.times,tick,lo=self.applied,hi=self.next,key=self._time)
             self.offset=min(line.duration,self.offset+(tick-self.first)*self.speed/1000.)
             self.first=tick
-            frame=line.frames[self.applied-1]
+            frame=self.run.frame(self.applied-1)
             self.playing=set(frame.active)
             self.pedal=frame.pedal
             self.next=self.applied
@@ -144,28 +161,70 @@ class ScheduledRun:
         self.speed=speed
         self.end=self._time(line.duration)
 
-    def fill(self,emit):
-        clock=self.clock
-        tick=clock.tick()
-        # A disconnected device can stop consuming frames without signalling
-        # an error. Release it via the worker's error path so play can retry.
+    def _stream_tick(self):
+        tick=self.clock.tick()
+        now=monotonic()
         if tick!=self.last_tick:
             self.last_tick=tick
-            self.stalled_since=None
-        elif self.stalled_since is None:
-            self.stalled_since=monotonic()
-        elif monotonic()-self.stalled_since>1.5:
+            self.advanced_at=now
+        stalled=now-self.advanced_at>self.STALL_S
+        piano=getattr(self.clock,'piano',None)
+        changed=False
+        if now>=self.route_check:
+            self.route_check=now+self.ROUTE_S
+            if getattr(piano,'driver',None) and hasattr(piano,'route_changed'):
+                changed=piano.route_changed()
+        if not stalled and not changed:return tick
+        # A driver can exit without clearing its native handle. Retry once
+        # per failure, never spin if the replacement also stops immediately.
+        if (not hasattr(piano,'reconnect') or
+                (stalled and self.retried_at is not None and now-self.retried_at<3.)):
             raise OSError('音频设备已停止响应，请检查 Windows 音频输出后重试。')
+        piano.reconnect()
+        self.advanced_at=monotonic()
+        self.route_check=self.advanced_at+self.ROUTE_S
+        if stalled:self.retried_at=self.advanced_at
+        self.last_tick=self.clock.tick()
+        return self.last_tick
+
+    def _check_sound(self,tick,position):
+        # A running stream can still contain no voices. Check actual attacks,
+        # not volume: rests, very short notes and quiet dynamics are legitimate.
+        if not self.sounding or self.first_sound is None or position<self.first_sound:return
+        if self.sounding() or position-self.first_sound>2.*self.speed:
+            self.sounding=None
+            return
+        line=self.run.line
+        index=line.frame_index(position)
+        frame=self.run.frame(index)
+        attack=max(self.offset,line.times[index])
+        if not frame.active or (not frame.attacks and attack>self.offset):return
+        if not 12<=tick-self._time(attack)<=180:return
+        if self.last_check is not None and tick-self.last_check<25:return
+        self.last_check=tick
+        self.misses+=1
+        if self.misses>=3:raise SilentStart(self.first_sound)
+
+    def fill(self,emit):
+        clock=self.clock
+        tick=self._stream_tick()
         self._recover_gap(tick)
         limit=tick+self.AHEAD_MS
         line=self.run.line
         while self.next<len(line.times):
             at=self._time(line.times[self.next])
             if at>limit:break
-            frame=line.frames[self.next]
+            frame=self.run.frame(self.next)
+            if self.sounding and self.first_sound is None and frame.active:
+                self.first_sound=max(self.offset,line.times[self.next])
             clock.at=at
             clock.repedal=frame.repedal
             self.playing,self.pedal=emit(clock,self.playing,self.pedal,frame)
             self.next+=1
-        # Revisit near the last event as well as at the usual refill cadence.
-        return max(0.,min(self.REFILL_S,(self.end-tick)/1000.))
+        if tick>=self.end:
+            self.run.sync_audio(line.duration,0.)
+            return 0.
+        position=self.offset+max(0,tick-self.first)*self.speed/1000.
+        self._check_sound(tick,position)
+        self.run.sync_audio(position,self.REFILL_S)
+        return min(self.REFILL_S,(self.end-tick)/1000.)

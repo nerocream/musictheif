@@ -391,6 +391,9 @@ class Score(Notation):
             self.bar_rows = attach(self.folder,self.report,self.digest)
         self.base_labels = {n.uid:native_finger(n.elem) for n in self.notes.values()
                             if n.elem.find('.//fingering') is not None}
+        if (not isinstance(self.state,dict) or not isinstance(self.state.get('changes',[]),list)
+                or any(not isinstance(self.state.get(key,{}),dict) for key in ('labels','manual','measures'))):
+            raise ValueError('工作稿记录不完整，已保留原文件。请从备份恢复工作稿。')
         self.state.setdefault('labels',{})
         self.state.setdefault('changes',[])
         self.state.setdefault('manual',{})

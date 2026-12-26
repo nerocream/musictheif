@@ -26,9 +26,19 @@ def stream_hash(path,*,audio=False):
     return digest if len(digest)==64 and all(c in '0123456789abcdef' for c in digest) else None
 
 
+def project_video(meta):
+    # On paired imports the primary source is an audio file or MIDI.
+    for key in ('vision','scene'):
+        info=meta.get(key)
+        if isinstance(info,dict):
+            video=info.get('video')
+            if isinstance(video,str) and video and '\0' not in video:return Path(video)
+    return Path(meta.get('source') or '')
+
+
 def can_fetch(meta):
-    origin=meta.get('origin') or {}
-    if origin.get('method')!='download':return False
+    origin=meta.get('origin')
+    if not isinstance(origin,dict) or origin.get('method')!='download':return False
     try:
         item=parse(origin.get('url',''))
         return item.site=='B站' and item.key==origin.get('id') and item.site==origin.get('site')

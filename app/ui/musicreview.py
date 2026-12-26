@@ -112,15 +112,21 @@ def _lead_in(rows):
     return [(t-lead,length,key,value) for t,length,key,value in rows]
 
 
-def _notes(plan,events,index,played,glissandi=None):
+def _notes(plan,events,index,played,glissandi=None,grace_bars=None):
     b=plan['bars'][index]
     out=[]
     by_uid={n.get('xml_index'):n for n in events} if glissandi else {}
     for n in events:
-        if n.get('bar')!=b['bar']:continue
-        approx=b['start_s']+60*(n['q']-b['q'])/b['bpm']
-        a=n['onset_s'] if played else n.get('written_start_s',approx)
-        z=n['pedal_end_s'] if played else n['written_end_s']
+        if n.get('bar')!=b['bar']:
+            # DuET omits the bar and quarter for zero-duration notes. Only
+            # reclaim them when the playback matcher verified the entire run.
+            if not played or not grace_bars or grace_bars.get(n.get('input_id'))!=index:
+                continue
+        if played:
+            a,z=n['onset_s'],n['pedal_end_s']
+        else:
+            approx=b['start_s']+60*(n['q']-b['q'])/b['bpm']
+            a,z=n.get('written_start_s',approx),n['written_end_s']
         run=(glissandi or {}).get(n.get('xml_index'))
         if run and (not played or run[1]) and run[0] in by_uid:
             stop=by_uid[run[0]]
@@ -211,6 +217,7 @@ class MusicReview(QDialog):
         self.folder,self.plan=Path(folder),plan
         self.audio=load_json(self.folder/'analysis/articulation.json',[])
         self.glissandi=None
+        self.grace_bars={}
         self.written={}
         self.bars=plan['bars']
         self.feedback=getattr(parent,'feedback_info',{}) or {}
@@ -432,10 +439,11 @@ class MusicReview(QDialog):
                         from pianoplayer import Timeline
                         line=Timeline.printed(path)
                         self.glissandi=line.glissandi
+                        self.grace_bars=line.grace_bars
                         self.written=_gesture_bars(line,self.bars)
                     else:self.glissandi={}
                 notes=(self.written[self.index] if not played and self.index in self.written
-                       else _notes(self.plan,self.audio,self.index,played,self.glissandi))
+                       else _notes(self.plan,self.audio,self.index,played,self.glissandi,self.grace_bars))
             except (OSError,ValueError,IndexError,KeyError,TypeError,ET.ParseError) as exc:
                 return warning(self,exc,'试听文件不可用')
         try:

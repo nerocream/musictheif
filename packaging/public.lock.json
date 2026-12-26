@@ -23,9 +23,9 @@
   },
   "groups": {
     "app": {
-      "files": 134,
-      "bytes": 1295925,
-      "sha256": "42f5016fd68cfc887d6b8e37e85efa4c5491024eaaaa2f906dded130049939c6"
+      "files": 138,
+      "bytes": 1328148,
+      "sha256": "7180171e6282456b2c613a76ff2cd1b8acfef0fa89671f5db87bd4252776fc8a"
     },
     "config": {
       "files": 3,

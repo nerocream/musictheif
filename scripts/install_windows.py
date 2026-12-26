@@ -54,20 +54,53 @@ def sources(source: Path):
 
 
 def copy_source(source: Path, root: Path):
-    for name in sources(source):
-        src, dst = source / name, root / name
-        if not dst.resolve().is_relative_to(root.resolve()):
-            raise ValueError('安装目录中发现意外链接。')
-        if dst.is_file() and digest(src) == digest(dst):
-            continue
-        dst.parent.mkdir(exist_ok=True, parents=True)
-        with tempfile.NamedTemporaryFile(dir=dst.parent, delete=False) as tmp:
-            path = Path(tmp.name)
+    """Stage all program files before replacing any of the installed version."""
+    names = sources(source)
+    root.mkdir(exist_ok=True, parents=True)
+    root = root.resolve()
+    stage = Path(tempfile.mkdtemp(prefix='.update-', dir=root))
+    prepared, installed = [], []
+    keep_backup = False
+    try:
+        for name in names:
+            src, dst = source / name, root / name
+            if not dst.resolve().is_relative_to(root) or dst.is_symlink():
+                raise ValueError('安装目录中发现意外链接。')
+            if dst.is_file() and digest(src) == digest(dst):
+                continue
+            new = stage / 'new' / name
+            new.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copyfile(src, new)
+            if digest(new) != digest(src):
+                raise OSError('未能完整写入安装文件，请检查磁盘空间后重试。')
+            old = None
+            if dst.exists():
+                old = stage / 'old' / name
+                old.parent.mkdir(exist_ok=True, parents=True)
+                shutil.copy2(dst, old)
+            dst.parent.mkdir(exist_ok=True, parents=True)
+            prepared.append((new, dst, old))
+
+        # A busy file must not leave an updated worker with an older pipeline.
         try:
-            shutil.copyfile(src, path)
-            os.replace(path, dst)
-        finally:
-            path.unlink(missing_ok=True)
+            for new, dst, old in prepared:
+                os.replace(new, dst)
+                installed.append((dst, old))
+        except BaseException:
+            for dst, old in reversed(installed):
+                try:
+                    if old is None:
+                        dst.unlink(missing_ok=True)
+                    else:
+                        os.replace(old, dst)
+                except OSError:
+                    keep_backup = True
+            if keep_backup:
+                raise RuntimeError(f'有文件被占用，未能完整恢复。请关闭应用并重新安装。已保留备份 {stage}')
+            raise
+    finally:
+        if not keep_backup and stage.parent == root and stage.resolve() == stage:
+            shutil.rmtree(stage, ignore_errors=True)
 
 
 def state(root: Path):

@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -60,6 +61,35 @@ def fixture(path,video,key):
         if key=='m4s':args+=['-movflags','+frag_keyframe+empty_moov','-f','mp4']
     else:a=AUDIO[key]
     ff(REFERENCE,[*args,'-c:a',a,'-n',path])
+
+
+def check_transport_streams(candidate,folder):
+    """Compare the UI, scene and hand readers to an uninterrupted decode."""
+    sys.path.insert(0,str(ROOT/'app'))
+    from vision.video import frames,preview,timed_frames
+
+    long=folder/'长关键帧间隔.TS'
+    ff(REFERENCE,['-f','lavfi','-i','testsrc2=size=224x128:rate=25:duration=20',
+                  '-f','lavfi','-i','anoisesrc=color=pink:seed=43:sample_rate=44100:duration=20',
+                  '-c:v','libx264','-g','200','-sc_threshold','0','-threads:v','2',
+                  '-c:a','aac','-f','mpegts','-n',long])
+    size=(224,128)
+    count=0
+    for source,points in ((folder/'测试 01.ts',(.13,.5,.86)),
+                          (long,(1.,6.21,8.,9.6,14.01,17.25,19.85))):
+        with timed_frames(source,size,binary=candidate) as seq:
+            reference=[(t,hashlib.sha256(image).digest()) for t,image in seq]
+        for at in points:
+            expected=next(pair for pair in reference if pair[0]>=at-1e-6)
+            with timed_frames(source,size,binary=candidate,start=at,limit=1) as seq:
+                time,image=next(seq)
+            with frames(source,size,binary=candidate,start=at,color=True,limit=1) as seq:
+                hand=next(seq)
+            assert abs(time-expected[0])<1e-5,(source.name,at,time,expected[0])
+            for view in (image,hand,preview(source,at,candidate)):
+                assert hashlib.sha256(view).digest()==expected[1],(source.name,at)
+            count+=1
+    print('PASS MPEG-TS lookups',count,'positions, including the last GOP and long key gaps')
 
 
 def check(candidate,folder):
@@ -146,6 +176,7 @@ def check(candidate,folder):
             if identity(REFERENCE,streams[int(kind=='a')])!=identity(candidate,merged):
                 raise AssertionError((key,kind,'remux changed packets'))
     if failures:raise AssertionError(failures)
+    check_transport_streams(candidate,folder)
     print('PASS',len(declared),'suffixes,',len(AUDIO)+len(VIDEO),'fixtures,',total,
           'byte comparisons,',len(VIDEO),'remuxes, 2 split-track merges and strict probe decoding')
 

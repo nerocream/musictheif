@@ -84,6 +84,7 @@ class Seekbar(QSlider):
 
 class Transport(QWidget):
     failed=Signal(str)
+    output_notice=Signal(object,str)
     voice_failed=Signal(object,str)
     preferences_changed=Signal()
     def __init__(self,win):
@@ -94,7 +95,9 @@ class Transport(QWidget):
         self.source,self.preset=self.library.restore(win.prefs.get('piano_voice'))
         previous=win.prefs.get('soundfont_presets',{})
         self.last_presets=previous if isinstance(previous,dict) else {}
-        self.player=Player(self.failed.emit,voice=self.voice,on_fallback=self.voice_failed.emit)
+        self.player=Player(self.failed.emit,voice=self.voice,on_fallback=self.voice_failed.emit,
+                           on_notice=self.output_notice.emit)
+        self.output_notice.connect(self.show_output_notice,Qt.QueuedConnection)
         self.failed.connect(self.audio_error,Qt.QueuedConnection)
         self.voice_failed.connect(self.fallback,Qt.QueuedConnection)
         self.line=self.run=self.page=self.identity=None
@@ -372,6 +375,9 @@ class Transport(QWidget):
                 self.place.setToolTip(f'第 {bar+1} 小节，第 {beat} 拍。点击定位。')
         else:self.place.setText('—')
 
+    def show_output_notice(self,run,message):
+        if self.player.request is run:self.win.statusBar().showMessage(message,8500)
+
     def audio_error(self,msg):
         # A queued failure can arrive after the user has already started
         # another run. Never stop that healthy run for its predecessor.
@@ -426,9 +432,13 @@ class Transport(QWidget):
         if not self.line or not self.page:return
         now=self.position
         cue=self.line.cue(now)
-        pitches=self.line.frames[self.line.frame_index(now)].active
-        self.page.piano.keys.playing(pitches)
-        bar=self.line.bar_at(now)
+        index=self.line.frame_index(now)
+        if self.run:
+            frame=self.run.frame(index)
+        else:
+            frame=self.line.entry_frames(now).get(index,self.line.frames[index])
+        self.page.piano.keys.playing(frame.active)
+        bar=self.line.cursor_bar(now)
         marker=(bar,cue,paused)
         if marker!=self.last_marker:
             self.last_marker=marker
@@ -540,12 +550,12 @@ class Transport(QWidget):
         seconds.setTime(start.addMSecs(round(self.position*1000)))
         number=QSpinBox()
         number.setRange(1,len(self.line.bars))
-        number.setValue(self.line.bar_at(self.position)+1)
+        number.setValue(self.line.cursor_bar(self.position)+1)
         def go(time):
             menu.close()
             self.seek(time)
         for title,field,jump in [('时间',seconds,lambda:go(start.msecsTo(seconds.time())/1000)),
-                                 ('小节',number,lambda:go(self.line.bars[number.value()-1]))]:
+                                 ('小节',number,lambda:go(self.line.bar_entry(number.value()-1)))]:
             field.setAccessibleName('跳转'+title)
             field.setMinimumSize(128,32)
             field.lineEdit().returnPressed.connect(jump)

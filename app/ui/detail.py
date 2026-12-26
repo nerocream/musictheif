@@ -1,11 +1,13 @@
 """Page-by-page PDF viewer and traceable score versions."""
 import shutil
 import re
+from tempfile import NamedTemporaryFile
 from xml.etree.ElementTree import ParseError
 from .pages import Pages
+from .project_info import draft_summary,editable_layout,project_details,record
 from .piano import KeyboardDock
 from PySide6.QtGui import QKeySequence,QPixmap,QShortcut
-from sources import can_fetch
+from sources import can_fetch,project_video
 from PySide6.QtWidgets import QFileDialog,QSplitter,QStackedWidget,QMenu
 from .common import *
 from .library import date_of,origin_of
@@ -13,17 +15,34 @@ from .jobs import display_time
 from .pdfpair import available as _has_performance
 from completion import completion_notes
 
+def copy_export(source,destination):
+    # A failed copy (including a full disk) must not truncate an existing export.
+    from engine import publish_file
+    before=source.stat()
+    with NamedTemporaryFile(dir=destination.parent,prefix='.export-',delete=False) as f:
+        temp=Path(f.name)
+    try:
+        shutil.copy2(source,temp)
+        after=source.stat()
+        if (not before.st_size or temp.stat().st_size!=before.st_size
+                or after.st_mtime_ns!=before.st_mtime_ns or after.st_size!=before.st_size):
+            raise OSError('导出时源文件为空或已变更，请确认文件后重试。')
+        publish_file(temp,destination)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def cloud_label(vision):
     c=vision.get('cloud') or {}
     count=c.get('requests',0)
     cached=c.get('hits',0)
-    status=c.get('status')
+    status=str(c.get('status'))
     title={'disabled':'已关闭','unconfigured':'未配置','failed':'调用未完成',
            'not_needed':'本次无需调用','no_safe_frame':'未提取到合适的局部图',
            'success':'已使用云端辅助' if count else '复用云端结果'}.get(status,'未使用云端')
     msg=f'{title}  ·  {count} 次请求'
     if cached:msg+=f'  ·  缓存 {cached} 次'
-    if c.get('usage',{}).get('total_tokens'):
+    if record(c.get('usage')).get('total_tokens'):
         msg+='\n'+str(c['usage']['total_tokens'])+' tokens'
     if c.get('region_validated'):msg+='\n已在本机核验接口提示的琴键区域'
     elif c.get('region_confirmed'):msg+='\n接口提示与本地定位区域一致'
@@ -354,41 +373,36 @@ class Detail(QWidget):
     def load(self,folder,keep=False,*,notices=None):
         from fingering.review import pitch_name
         folder=Path(folder).resolve()
-        meta=load_json(folder/'run.json',{})
-        if not isinstance(meta,dict) or not meta.get('score') or not (folder/'score.pdf').is_file():
+        meta=project_details(folder)
+        if not record(meta.get('score')) or not (folder/'score.pdf').is_file():
             raise ValueError('此目录还没有生成可读的原稿，请选择含 run.json 的完整任务。')
         from .sheetreview import edition,summary
         is_pdf=meta.get('mode')=='pdf'
-        self.sheet_info,self.sheet_stem=edition(folder,meta)
-        self.sheet_compare.setVisible(bool(self.sheet_stem))
-        issues=self.sheet_info.get('issues',0)+self.sheet_info.get('skipped',0)
-        self.sheet_compare.setText(('  核对原 PDF' if is_pdf else '  核对画面谱')+(f' · {issues} 处疑点' if issues else ''))
-        self.sheet_title.setText('PDF 识谱' if is_pdf else '画面五线谱')
-        self.match_pdf.setVisible(bool(self.sheet_stem if is_pdf else _has_performance(folder,meta)))
-        self.match_pdf.setText('  配对演奏 MIDI' if is_pdf else '  配对原谱 PDF')
-        for w in (self.cloud_title,self.cloud_line,self.cloud,self.visual_title,self.insight):
-            w.setVisible(not is_pdf)
-        report=summary(self.sheet_info)
-        self.sheet_title.setVisible(bool(report))
-        self.sheet_summary.setVisible(bool(report))
-        self.sheet_summary.setText(report)
-        matched=(self.sheet_info.get('performance') or {}).get('status')=='matched'
+        sheet_info,sheet_stem=edition(folder,meta)
+        try:
+            report=summary(sheet_info)
+        except (AttributeError,IndexError,KeyError,TypeError,ValueError,OverflowError):
+            report='画面识谱记录不完整，已停用跨版本定位。'
+            sheet_info,sheet_stem=dict(status='fallback',reason=report),None
+        matched=record(sheet_info.get('performance')).get('status')=='matched'
         primary=('演奏校准版' if matched else 'PDF 识谱版') if is_pdf else '画面识谱版' if meta.get('sheet_only') else '音条原稿' if meta.get('visual_only') else (
-            '演奏原稿' if self.sheet_stem else '无指法原稿')
+            '演奏原稿' if sheet_stem else '无指法原稿')
         versions=[(primary,folder/'score')]
-        if self.sheet_stem and not meta.get('sheet_only'):
-            versions.append(('画面识谱版',self.sheet_stem))
-            for i,f in enumerate(sorted(self.sheet_stem.parent.glob('revisions/*/score.pdf'))):
+        if sheet_stem and not meta.get('sheet_only'):
+            versions.append(('画面识谱版',sheet_stem))
+            for i,f in enumerate(sorted(sheet_stem.parent.glob('revisions/*/score.pdf'))):
                 if (f.parent/'result.json').is_file():versions.append((f'画面修订版 {i+1}',f.with_suffix('')))
-        self.feedback_info={}
-        self.feedback_stem=folder/'feedback/score'
+        feedback_info={}
+        feedback_stem=folder/'feedback/score'
         info=load_json(folder/'feedback/result.json',{})
         if isinstance(info,dict) and info.get('status')=='improved' and info.get('schema')==1:
             from scoreedit import matching_feedback
-            if (all(self.feedback_stem.with_suffix(ext).is_file() for ext in ('.pdf','.mscz','.musicxml','.mid'))
+            if (all(feedback_stem.with_suffix(ext).is_file() for ext in ('.pdf','.mscz','.musicxml','.mid'))
+                    and isinstance(info.get('accepted'),list)
+                    and type(info.get('improvement_pct')) in (float,int)
                     and matching_feedback(folder,info)):
-                versions.append(('回放优化版',self.feedback_stem))
-                self.feedback_info=info
+                versions.append(('回放优化版',feedback_stem))
+                feedback_info=info
         if (folder/'fingering_draft.pdf').is_file():
             versions.append(('指法候选',folder/'fingering_draft'))
         for i,f in enumerate(sorted((folder/'confirmed').glob('*/fingering.pdf'))):
@@ -404,7 +418,28 @@ class Detail(QWidget):
         default=next(i for i in range(len(versions)-1,-1,-1)
                      if not versions[i][1].is_relative_to(folder/'scorevideo'))
         wanted=next((i for i,(_,p) in enumerate(versions) if str(p)==previous),default)
-        self.pages.load(versions[wanted][1].with_suffix('.pdf'),keep=keep)
+        # Do not swap the document or any action targets until a PDF opens.
+        try:
+            self.pages.load(versions[wanted][1].with_suffix('.pdf'),keep=keep)
+        except (ValueError,OSError,RuntimeError):
+            if not wanted or keep:raise
+            self.pages.load(versions[0][1].with_suffix('.pdf'))
+            wanted=0
+            notices=('所选版本的 PDF 无法打开，已显示原稿。其他版本仍保留。',)+tuple(
+                completion_notes(meta) if notices is None else notices)
+        self.sheet_info,self.sheet_stem=sheet_info,sheet_stem
+        self.feedback_info,self.feedback_stem=feedback_info,feedback_stem
+        self.sheet_compare.setVisible(bool(self.sheet_stem))
+        issues=self.sheet_info.get('issues',0)+self.sheet_info.get('skipped',0)
+        self.sheet_compare.setText(('  核对原 PDF' if is_pdf else '  核对画面谱')+(f' · {issues} 处疑点' if issues else ''))
+        self.sheet_title.setText('PDF 识谱' if is_pdf else '画面五线谱')
+        self.match_pdf.setVisible(bool(self.sheet_stem if is_pdf else _has_performance(folder,meta)))
+        self.match_pdf.setText('  配对演奏 MIDI' if is_pdf else '  配对原谱 PDF')
+        for w in (self.cloud_title,self.cloud_line,self.cloud,self.visual_title,self.insight):
+            w.setVisible(not is_pdf)
+        self.sheet_title.setVisible(bool(report))
+        self.sheet_summary.setVisible(bool(report))
+        self.sheet_summary.setText(report)
         if not keep or folder!=self.folder or notices is not None:
             self.set_notices(completion_notes(meta) if notices is None else notices,announce=notices is not None)
         self.folder=folder
@@ -423,7 +458,7 @@ class Detail(QWidget):
         self.duration_title.setText('视频时长' if from_screen else '演奏时长')
         if is_pdf:
             self.duration_title.setText('原 PDF 页数')
-            self.seconds.setText(str((self.sheet_info.get('stats') or {}).get('pages','—')))
+            self.seconds.setText(str(record(self.sheet_info.get('stats')).get('pages','—')))
         bars=meta.get('waterfall') or {}
         n=bars.get('events',0)
         self.bars_info.setVisible(bool(n))
@@ -431,9 +466,9 @@ class Detail(QWidget):
                                 f" · 音画匹配 {bars.get('matched',0)} 次"))
         detail=bars.get('reason','')
         if bars.get('status')=='aligned':
-            detail=f"音条 {n} 个，匹配 {bars['matched']} 次。保留演奏力度与踏板。"
+            detail=f"音条 {n} 个，匹配 {bars.get('matched',0)} 次。保留演奏力度与踏板。"
             if bars.get('additions') or bars.get('repeats'):
-                detail+=f"\n可能漏音 {bars['additions']} 处，同音连击 {bars['repeats']} 处。请在「速度、调性与疑点」核对。"
+                detail+=f"\n可能漏音 {bars.get('additions',0)} 处，同音连击 {bars.get('repeats',0)} 处。请在「速度、调性与疑点」核对。"
         elif meta.get('visual_only'):
             detail=f"按 {n} 个音条制谱。回放力度 {bars.get('default_velocity',72)}，未推测踏板。"
         if bars.get('unplaced'):
@@ -446,8 +481,7 @@ class Detail(QWidget):
         v=meta.get('vision') or {}
         self.keyboard=folder/'vision/keyboard.jpg'
         has_keys=self.keyboard.is_file()
-        has_video=(folder/'vision/fingering.json').is_file()
-        can_review=(folder/'score.musicxml').is_file() and meta['score'].get('project_staves',2)<=2
+        can_review=(folder/'score.musicxml').is_file() and editable_layout(meta['score'])
         for w in (self.key_panel,self.key_title):w.setVisible(has_keys)
         for w in (self.finger,self.finger_title,self.review):w.setVisible(can_review)
         self.simple.setVisible(not can_review)
@@ -456,19 +490,6 @@ class Detail(QWidget):
         rng=v.get('white_range')
         self.cal.setText(f'{pitch_name(rng[0])} – {pitch_name(rng[1])}' if rng else '—')
         self.rate.setText(f"{v['usable_frames']/v['frames']:.1%}" if v.get('frames') and 'usable_frames' in v else '—')
-        pending=v.get('candidates',0)
-        decisions=load_json(folder/('vision' if has_video else 'editing')/'decisions.json',{})
-        if decisions.get('labels') and has_video:
-            report=load_json(folder/'vision/fingering.json',{})
-            pending=sum(bool(r.get('finger')) and str(r.get('input_id')) not in decisions['labels']
-                        for r in report.get('notes',[]))
-        self.candidate_text.setText('待确认指法' if has_video else '工作稿')
-        self.review.setText('  继续编辑与复核' if any(decisions.get(k) for k in
-                            ('measures','manual','labels')) else '  编辑与复核')
-        self.candidates.setText(f'{pending} 处' if has_video else
-                                ('已暂存' if decisions.get('measures') or decisions.get('manual') else '可编辑'))
-        if self.win.review_page and self.win.review_page.folder==folder:
-            self.update_draft(self.win.review_page.model)
         if v.get('status')=='ready':
             sync=v.get('alignment') or {}
             hands=v.get('mediapipe') or {}
@@ -495,10 +516,10 @@ class Detail(QWidget):
             self.insight.setText('如需还原演奏指法，请从首页导入视频，或将同次录像与 MIDI 配对。')
         self.simple.setText(self.insight.text() if can_review else '请在 MuseScore 中编辑这份乐谱。')
         from pipeline import VIDEO
-        source=Path(meta.get('source') or '')
+        video=project_video(meta)
         supplement=(not v and not meta.get('sheet_only') and can_review and meta.get('status')=='complete' and
-                    meta.get('mode')=='media' and source.suffix.lower() in VIDEO and
-                    (can_fetch(meta) or source.is_file()))
+                    meta.get('mode') in ('media','midi') and video.suffix.lower() in VIDEO and
+                    (can_fetch(meta) or video.is_file()))
         self.supplement.setVisible(bool(supplement))
         self.supplement.setText('取回视频并补识别指法' if supplement and can_fetch(meta) else '补识别指法')
         self.removed.setVisible(bool(meta.get('video_removed')))
@@ -509,57 +530,22 @@ class Detail(QWidget):
                              '已清理下载视频。需要回看时可在复核页临时取回。')
         music=meta.get('music') or {}
         ready=music.get('status')=='ready' and (folder/'analysis/musical.json').is_file()
-        self.inspect.setVisible(ready)
         self.music_title.setVisible(bool(music))
         self.rounds.hide()
         self.music_info.setVisible(bool(music))
         self.visual_title.setVisible(bool(v or scene))
         self.insight.setVisible(bool(v or scene))
         if ready:
-            bpm=music['clock']
-            span=f"{bpm['minimum']:.1f} – {bpm['maximum']:.1f}" if bpm['minimum']!=bpm['maximum'] else f"{bpm['minimum']:.1f}"
-            text=f"{span} BPM  ·  {len(music['keys'])} 个调性段\n{music['issues']} 处乐谱疑点"
-            timing=music.get('timing_check') or {}
-            if timing.get('status')=='ready' and timing.get('tracked'):
-                text+=f"\n回放起音中位偏差 {timing['median_ms']:g} 毫秒"
-                moved=timing['early']+timing['late']
-                if moved:text+=f"\n{moved} 次超过 {timing['limit_ms']} 毫秒"
-            if music.get('ending'):
-                text+=f"\n末尾延长记号已按演奏校准至 {music['ending']['held_s']:.2f} 秒"
-            compare=meta.get('comparison') or {}
-            if compare:
-                text+=f"\n两次转录有 {compare['matched']} 处起音一致"
-                if compare.get('comparison')!='ready':text+='\n辅助模型未启用'
-            feedback=meta.get('feedback') or {}
-            if self.feedback_info:
-                info=self.feedback_info
-                text+=f"\n回放核验 {len(info['trials'])} 轮 · 综合误差下降 {info['improvement_pct']:g}%"
-                text+=f"\n优化版保留 {len(info['accepted'])} 处调整"
-            elif feedback.get('status')=='unchanged':
-                text+='\n已核验回放，保留原稿'
-            elif feedback.get('reason'):
-                text+='\n'+feedback['reason']
-            report=self.feedback_info
-            if not report and feedback.get('status')=='unchanged':
-                report=load_json(folder/'analysis/feedback.json',{})
-            if isinstance(report,dict) and report.get('trials'):
-                results,why=[],[]
-                for trial in report['trials']:
-                    what='音符' if trial['stage']=='notes' else '力度'
-                    state='保留' if trial['accepted'] else '回退'
-                    title=f"第 {trial['round']} 轮  ·  {what} {trial['attempted']} 处  ·  {state}"
-                    results.append(title)
-                    reason=trial.get('reason') or ('每处和全曲均有改善' if trial['accepted'] else '未通过局部或全曲核验')
-                    why.append(title+'\n'+reason)
-                self.rounds.setText('\n'.join(results))
-                source='内置钢琴' if report.get('renderer')=='piano' else 'MuseScore'
-                explanation=(f'本次用{source}回放，与原音对比音高频谱、起音和相对音量。'
-                             '误差下降比例仅反映与原音的接近程度。')
-                self.rounds.setToolTip('\n\n'.join(why+[explanation]))
-                self.rounds.show()
-            self.music_info.setText(text)
+            try:
+                self.music_summary(folder,meta,music)
+            except (AttributeError,IndexError,KeyError,TypeError,ValueError,OverflowError):
+                ready=False
+                self.rounds.hide()
+                self.music_info.setText('速度与调性记录不完整，仍可查看原稿。')
         elif music:
             self.music_info.setText('已保留原始排版。'+music.get('reason',''))
+        self.music_ready=ready
+        self.inspect.setVisible(ready)
         self.more.setVisible(bool(v or scene or music or self.sheet_info))
         if not keep or not (v or scene or music or self.sheet_info):self.expand_info(False)
         self.retry.setVisible(bool(v) and meta.get('status')!='running')
@@ -569,33 +555,70 @@ class Detail(QWidget):
         self.cloud.setText(cloud_label(v if v.get('cloud') else meta))
         self.work_state()
 
+    def music_summary(self,folder,meta,music):
+        bpm=music['clock']
+        span=f"{bpm['minimum']:.1f} – {bpm['maximum']:.1f}" if bpm['minimum']!=bpm['maximum'] else f"{bpm['minimum']:.1f}"
+        text=f"{span} BPM  ·  {len(music['keys'])} 个调性段\n{music['issues']} 处乐谱疑点"
+        timing=music.get('timing_check') or {}
+        if timing.get('status')=='ready' and timing.get('tracked'):
+            text+=f"\n回放起音中位偏差 {timing['median_ms']:g} 毫秒"
+            moved=timing['early']+timing['late']
+            if moved:text+=f"\n{moved} 次超过 {timing['limit_ms']} 毫秒"
+        if music.get('ending'):
+            text+=f"\n末尾延长记号已按演奏校准至 {music['ending']['held_s']:.2f} 秒"
+        compare=meta.get('comparison') or {}
+        if compare:
+            text+=f"\n两次转录有 {compare['matched']} 处起音一致"
+            if compare.get('comparison')!='ready':text+='\n辅助模型未启用'
+        feedback=meta.get('feedback') or {}
+        if self.feedback_info:
+            info=self.feedback_info
+            text+=f"\n回放核验 {len(info.get('trials',[]))} 轮 · 综合误差下降 {info['improvement_pct']:g}%"
+            text+=f"\n优化版保留 {len(info['accepted'])} 处调整"
+        elif feedback.get('status')=='unchanged':
+            text+='\n已核验回放，保留原稿'
+        elif feedback.get('reason'):
+            text+='\n'+feedback['reason']
+        report=self.feedback_info
+        if not report and feedback.get('status')=='unchanged':
+            report=load_json(folder/'analysis/feedback.json',{})
+        if isinstance(report,dict) and report.get('trials'):
+            results,why=[],[]
+            for trial in report['trials']:
+                what='音符' if trial['stage']=='notes' else '力度'
+                state='保留' if trial['accepted'] else '回退'
+                title=f"第 {trial['round']} 轮  ·  {what} {trial['attempted']} 处  ·  {state}"
+                results.append(title)
+                reason=trial.get('reason') or ('每处和全曲均有改善' if trial['accepted'] else '未通过局部或全曲核验')
+                why.append(title+'\n'+reason)
+            self.rounds.setText('\n'.join(results))
+            source='内置钢琴' if report.get('renderer')=='piano' else 'MuseScore'
+            explanation=(f'本次用{source}回放，与原音对比音高频谱、起音和相对音量。'
+                         '误差下降比例仅反映与原音的接近程度。')
+            self.rounds.setToolTip('\n\n'.join(why+[explanation]))
+            self.rounds.show()
+        self.music_info.setText(text)
+
     def work_state(self):
         is_sheet=self.work_folder!=self.folder
         info=self.sheet_info.get('score') if is_sheet else self.meta['score']
         if self.stem.parent.parent.name=='revisions':
-            info=load_json(self.stem.parent/'result.json',{}) or info
+            info=record(load_json(self.stem.parent/'result.json')) or info
         self.bars.setText(str((info or {}).get('bars','—')))
-        if not self.sheet_stem:return
-        self.inspect.setVisible(not is_sheet and (self.meta.get('music') or {}).get('status')=='ready'
-                                and (self.folder/'analysis/musical.json').is_file())
-        self.feedback_button.setVisible(not is_sheet and bool(self.feedback_info))
-        self.review.setToolTip('画面谱单独保存修改和修订版。' if is_sheet else '继续本曲的工作稿。修改会自动暂存。')
+        if self.sheet_stem:
+            self.inspect.setVisible(not is_sheet and self.music_ready)
+            self.feedback_button.setVisible(not is_sheet and bool(self.feedback_info))
+            self.review.setToolTip('画面谱单独保存修改和修订版。' if is_sheet else '继续本曲的工作稿。修改会自动暂存。')
         if self.win.review_page and self.win.review_page.folder==self.work_folder:
             self.candidate_text.setText('待确认指法' if self.win.review_page.model.has_video else
                                         '画面工作稿' if is_sheet else '工作稿')
             self.update_draft(self.win.review_page.model)
             return
-        has_video=(self.work_folder/'vision/fingering.json').is_file()
-        decisions=load_json(self.work_folder/('vision' if has_video else 'editing')/'decisions.json',{})
-        edited=any(decisions.get(k) for k in ('measures','manual','labels'))
+        estimate=record(self.meta.get('vision')).get('candidates')
+        has_video,edited,pending=draft_summary(self.work_folder,estimate)
         self.review.setText('  继续编辑与复核' if edited else '  编辑与复核')
         self.candidate_text.setText('待确认指法' if has_video else '画面工作稿' if is_sheet else '工作稿')
-        if has_video:
-            records=load_json(self.folder/'vision/fingering.json',{}).get('notes',[])
-            pending=sum(bool(r.get('finger')) and str(r.get('input_id')) not in decisions.get('labels',{})
-                        for r in records)
-            self.candidates.setText(f'{pending} 处')
-        else:self.candidates.setText('已暂存' if edited else '可编辑')
+        self.candidates.setText(f'{pending} 处' if has_video else ('已暂存' if edited else '可编辑'))
 
     def version(self,*args,loaded=False):
         stem=Path(self.versions.currentData())
@@ -638,7 +661,7 @@ class Detail(QWidget):
         if self.stem==self.sheet_stem:
             status='画面识谱 · 待核对'
             if self.meta.get('mode')=='pdf':
-                perf=self.sheet_info.get('performance') or {}
+                perf=record(self.sheet_info.get('performance'))
                 status='PDF 识谱 · 按谱回放'
                 if perf.get('status')=='matched':
                     status=f"原谱节奏 · 已校准 {perf['matched']} 处力度"
@@ -663,7 +686,7 @@ class Detail(QWidget):
             self.versions.setCurrentIndex(choice)
             tr=self.win.transport
             if self.stem==stem and tr.line and 0<=index<len(tr.line.bars):
-                tr.seek(tr.line.bars[index])
+                tr.seek(tr.line.bar_entry(index))
         except (OSError,ValueError,RuntimeError,TypeError,IndexError,KeyError) as exc:
             warning(self,exc,'无法核对原 PDF' if self.meta.get('mode')=='pdf' else '无法核对画面谱')
 
@@ -693,6 +716,10 @@ class Detail(QWidget):
     def open_dir(self):open_file(self.folder,self)
     def save_as(self):
         menu=QMenu(self)
+        folder=self.folder
+        original=self.meta.get('source')
+        name=self.meta['title']
+        label=self.versions.currentText()
         revised=self.stem.parent!=self.folder and self.stem.name=='score'
         items=[('PDF 打印谱',self.stem.with_suffix('.pdf')),
                ('MuseScore 工程',self.stem.with_suffix('.mscz')),
@@ -708,20 +735,21 @@ class Detail(QWidget):
         sel=menu.exec(self.export.mapToGlobal(self.export.rect().bottomLeft()))
         if sel not in choices:return
         caption,file=choices[sel]
-        title=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',self.meta['title'])[:70]
-        version=caption if file.suffix=='.mid' else self.versions.currentText()
+        title=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',name)[:70]
+        version=caption if file.suffix=='.mid' else label
         dst=QFileDialog.getSaveFileName(self,'导出 '+caption,title+' - '+version+file.suffix,caption+' (*'+file.suffix+')')[0]
         if dst:
             dest=Path(dst)
             if dest.suffix.lower()!=file.suffix:
                 dest=dest.with_suffix(file.suffix)
                 if dest.exists() and not question(self,'文件已存在','使用导出的文件替换同名副本？'):return
-            if dest.resolve().is_relative_to(self.folder):
-                return warning(self,'为保留任务原件，请导出到另一个文件夹。')
             try:
-                shutil.copy2(file,dest)
+                target=dest.resolve()
+                if target.is_relative_to(folder) or (original and target==Path(original).resolve()):
+                    return warning(self,'为保留任务和导入原件，请选择其他导出位置。')
+                copy_export(file,dest)
                 self.win.statusBar().showMessage('已导出到 '+str(dest),5500)
-            except OSError as ex:
+            except (OSError,ValueError,RuntimeError) as ex:
                 warning(self,ex)
     def import_bars(self):
         from engine import fingerprint
@@ -740,7 +768,7 @@ class Detail(QWidget):
     def advanced(self):
         from .adjust import Adjust
         folder=self.folder
-        video=Path(self.meta.get('vision',{}).get('video') or self.meta.get('source',''))
+        video=project_video(self.meta)
         if not video.is_file():
             return warning(self,'找不到原始视频。请恢复原文件或重新导入。')
         dlg=Adjust(self,video)
@@ -789,10 +817,13 @@ class Detail(QWidget):
         from .musicreview import MusicReview
         from engine import fingerprint
         plan=load_json(self.folder/'analysis/musical.json',{})
-        if not plan.get('bars') or plan.get('xml_sha256')!=fingerprint(self.folder/'score.musicxml'):
-            return warning(self,'原始乐谱已更改或复核数据不可用，请重新制谱。')
-        dlg=MusicReview(self,self.folder,plan)
-        if dlg.exec()!=QDialog.Accepted or dlg.target is None:return
+        try:
+            if not record(plan).get('bars') or plan.get('xml_sha256')!=fingerprint(self.folder/'score.musicxml'):
+                return warning(self,'原始乐谱已更改或复核数据不可用，请重新制谱。')
+            dlg=MusicReview(self,self.folder,plan)
+            if dlg.exec()!=QDialog.Accepted or dlg.target is None:return
+        except (OSError,AttributeError,IndexError,KeyError,TypeError,ValueError,OverflowError) as exc:
+            return warning(self,exc,'无法读取复核记录')
         if dlg.target=='midi':
             self.win.submit([str(dlg.new_midi)],title=self.meta.get('title','乐谱')+' · 音符修正')
             return
@@ -861,7 +892,7 @@ class Detail(QWidget):
             self.piano.keys.highlight(tr.line.pitches[uid])
             self.cursor_at((uid,),bar,paused=True)
         elif bar is not None and bar<len(tr.line.bars):
-            tr.seek(tr.line.bars[bar])
+            tr.seek(tr.line.bar_entry(bar))
 
     def cursor_at(self,cue,bar=0,paused=False):
         if cue is None:

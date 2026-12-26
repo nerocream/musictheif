@@ -45,8 +45,7 @@ def timed_frames(src, size, *, binary=None, band=None, start=0., duration=None, 
     a,b = map(int,band or (0,h))
     if not 0<=a<b<=h or not 0<w<=8192 or h>8192:
         raise ValueError('视频读取区域越界。')
-    args = _args(src,start,binary,threads=2,log='info')
-    filters = []
+    args,filters = _window(src,start,binary,threads=2,log='info')
     if min_interval>0:
         # Drop redundant pictures before scaling. Keep original PTS, including
         # variable frame rate and the offset of the first video packet.
@@ -117,8 +116,42 @@ def _args(src, seconds=0, binary=None, *, threads=3, log='error'):
     return _input(src,seconds,binary,threads,log)+['-map','0:V:0','-an','-sn','-dn']
 
 
+def _ts_seek(src,start,binary):
+    """Find a decodable key frame before the request in an unindexed transport stream."""
+    # Seeking straight to a P/B frame often skips the rest of its GOP. Probe
+    # only key frames, backing up further on long GOPs or a sparse final segment.
+    for lead in (4.,12.,36.,108.):
+        if start<=lead:break
+        seek=start-lead
+        args=_args(src,seek,binary,threads=1,log='info')
+        args[1:1]=['-copyts','-start_at_zero','-skip_frame','nokey']
+        try:
+            probe=subprocess.run(args+['-nostats','-vf','showinfo=checksum=0','-frames:v','1','-f','null','-'],
+                                 stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=8,creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            break
+        hit=re.search(rb'Parsed_showinfo[^\]]*\].*?pts_time:\s*([0-9]+(?:\.[0-9]+)?)',probe.stderr)
+        if not probe.returncode and hit and float(hit[1])<=start:
+            return seek
+    return 0.
+
+
+def _window(src,start,binary,*,threads=3,log='error'):
+    if not start or Path(src).suffix.lower()!='.ts':
+        return _args(src,start,binary,threads=threads,log=log),[]
+    # Keep the same presentation clock as a sequential decode. Trim before
+    # scaling or frame sampling, then restore the offset expected by showinfo.
+    if not np.isfinite(start):raise ValueError('视频时间无效。')
+    start=max(0.,float(start))
+    args=_args(src,_ts_seek(src,start,binary),binary,threads=threads,log=log)
+    args[1:1]=['-copyts','-start_at_zero']
+    return args,[f'trim=start={start:.6f}','settb=expr=1/1000000',f'setpts=PTS-{round(start*1_000_000)}']
+
+
 def preview(src, seconds=0, binary=None):
-    p = subprocess.run(_args(src,seconds,binary) +
+    args,filters=_window(src,seconds,binary)
+    if filters:args+=['-vf',','.join(filters)]
+    p = subprocess.run(args +
                        ['-frames:v','1','-c:v','png','-f','image2pipe','pipe:1'],
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=40,
                        creationflags=NO_WINDOW)
@@ -159,7 +192,8 @@ def frames(src, size, *, start=0, limit=None, binary=None, color=False, fps=FPS,
         color, pixel_format = True, 'rgb24'
         # Crop after colour conversion to keep the same chroma samples at odd rows.
         filters += f',format=rgb24,crop={w}:{h}:0:{top}'
-    cmd = _args(src,start,binary,threads=threads) + ['-filter_threads',str(filter_threads),'-vf',filters]
+    cmd,prefix = _window(src,start,binary,threads=threads)
+    cmd += ['-filter_threads',str(filter_threads),'-vf',','.join([*prefix,filters])]
     if limit is not None:
         cmd += ['-frames:v',str(int(limit))]
     cmd += ['-pix_fmt',pixel_format,'-c:v','rawvideo','-threads','1','-f','rawvideo','pipe:1']

@@ -20,6 +20,7 @@ def run(options,base):
     options.runs=options.runs.resolve()
     os.chdir(options.app)
     sys.path.insert(0,str(options.app/'app'))
+    sys.path.insert(1,str(Path(__file__).resolve().parent))
     from PySide6.QtCore import Qt,QPointF,QThreadPool,QEvent
     from PySide6.QtGui import QMouseEvent
     from ui.common import setup_app,apply_theme,load_json

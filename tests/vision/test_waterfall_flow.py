@@ -5,10 +5,11 @@ No network requests. All generated clips and revisions live under an isolated te
 import argparse
 import os
 from pathlib import Path
-from fixture_encoder import fixture_encoder
 import shutil
 import subprocess
 import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from fixture_encoder import fixture_encoder
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 

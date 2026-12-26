@@ -14,6 +14,7 @@ import torch
 ROOT=Path(__file__).resolve().parents[2]
 SAMPLES=Path(__file__).resolve().parent/'samples'
 sys.path.insert(0,str(ROOT/'app'))
+sys.path.insert(1,str(Path(__file__).resolve().parent))
 from engine import executable,NO_WINDOW
 from fusion.matching import performance
 from fusion.alignment import align

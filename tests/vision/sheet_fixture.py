@@ -1,8 +1,9 @@
 """Local video tests use only the supplied PDF and optionally its existing recording."""
 from pathlib import Path
-from fixture_encoder import fixture_encoder
 import subprocess
 import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from fixture_encoder import fixture_encoder
 
 import cv2
 import numpy as np

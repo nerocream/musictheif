@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'app'))
+sys.path.insert(1,str(Path(__file__).resolve().parent))
 import pipeline
 from desktop import Studio
 from engine import fingerprint
@@ -102,7 +103,11 @@ def run(work):
         rev.mode.set('改音')
         rev.fill()
         root.update()
-        i=next(i for i,e in rev.items.items() if e['kind']=='audio_only')
+        # This clip may have no extra audio notes after stricter pitch checks.
+        # Exercise a real addition or deletion and verify its direction.
+        delta={'audio_only':-1,'visual_only':1}
+        i=next(i for i,e in rev.items.items() if e['kind'] in delta)
+        change=delta[rev.items[i]['kind']]
         rev.goto(i)
         root.update()
         rev.toggle()
@@ -110,7 +115,7 @@ def run(work):
         wait(lambda:not rev.exporting)
         assert ui.selected()['src'].name=='performance_assisted.mid',rev.notice.get()
         assisted=ui.selected()['src']
-        assert pipeline.midi_stats(assisted)['note_ons']==result['performance']['note_ons']-1
+        assert pipeline.midi_stats(assisted)['note_ons']==result['performance']['note_ons']+change
         assert pipeline.midi_stats(assisted)['cc64_events']==result['performance']['cc64_events']
         rev.close()
         report,edits=load(out)

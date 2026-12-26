@@ -6,10 +6,11 @@ or synthesize new music. The drawn coordinate model is independent of the reader
 from collections import defaultdict,deque
 from contextlib import nullcontext
 from pathlib import Path
-from fixture_encoder import fixture_encoder
 import argparse
 import subprocess
 import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from fixture_encoder import fixture_encoder
 
 import cv2
 import mido

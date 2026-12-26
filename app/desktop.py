@@ -4,13 +4,16 @@ import json
 import os
 from pathlib import Path
 import queue
-from editor_location import launch_editor
 import sys
 import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter import font as tkfont
 
+if __name__=='__main__':
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+
+from editor_location import launch_editor
 from pipeline import MEDIA, MIDI, VIDEO, XML, ROOT, process
 from links import URL,parse
 from engine import executable

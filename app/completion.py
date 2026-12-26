@@ -170,7 +170,7 @@ def completion_notes(meta,options=None):
         pitch=_count(timing.get('pitch_bars'))
         hints=[]
         peak=timing.get('max_ms')
-        if (shifted>=max(3,_count(timing.get('tracked'))*.015) or
+        if ((shifted>=3 and shifted*1000>=_count(timing.get('tracked'))*15) or
                 (shifted and type(peak) in (int,float) and peak>=250)):
             hints.append(f"{shifted} 次起音偏差超过 {_count(timing.get('limit_ms'))} 毫秒")
         if gaps:hints.append(f"{gaps} 个小节可能漏掉起音")

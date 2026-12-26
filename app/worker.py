@@ -37,16 +37,27 @@ def send(kind,value):
 def main():
     own_children()
     args=json.loads(sys.stdin.buffer.readline().decode('utf8'))
+    # A desktop left open during an update can resend this retired option
+    # on every retry. Discard only that field, keeping all other checks intact.
+    args.pop('audio_format',None)
     action=args.pop('action','run')
     from pipeline import process,retry_vision
     emit=lambda s:send('log',s)
     src=args.pop('src')
     if action=='retry':
-        folder=retry_vision(src,emit=emit,**args)
+        target=retry_vision
     elif action=='run':
-        folder=process(src,emit=emit,**args)
+        target=process
     else:
         raise ValueError('未知任务。')
+    # Validate the handoff only. A TypeError inside an engine stage has a
+    # different cause and must not be reported as an incompatible desktop.
+    from inspect import signature
+    try:
+        signature(target).bind(src,emit=emit,**args)
+    except TypeError as exc:
+        raise TypeError('任务参数与识别引擎不兼容，请关闭旧窗口并重新打开应用。'+str(exc)) from None
+    folder=target(src,emit=emit,**args)
     send('done',folder)
 
 

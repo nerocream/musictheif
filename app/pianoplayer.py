@@ -82,11 +82,11 @@ class NoteSequence:
 class Timeline(NoteSequence):
     """Immutable playback snapshot. The audio thread never reads the live score."""
     @classmethod
-    def printed(cls, xml):
+    def printed(cls, xml, *, articulation=None):
         from scoreedit import Notation
-        return cls(Notation(ET.parse(xml).getroot()),xml)
+        return cls(Notation(ET.parse(xml).getroot()),xml,articulation=articulation)
 
-    def __init__(self, score, xml=None):
+    def __init__(self, score, xml=None, *, articulation=None):
         from scorevideo.clock import for_playback
         self.clock_source,contexts = (for_playback(score,xml or getattr(score,'source',None))
                                       or (None,score.contexts))
@@ -95,6 +95,10 @@ class Timeline(NoteSequence):
         self.starts, self.pitches, self.chords, self.velocities = {}, {}, {}, {}
         self.bar_notes = [[] for _ in self.bars]
         self.graces = {}
+        self.grace_heads = {}
+        self.grace_bars = {}
+        self.lead_ins = {}
+        fixed = set()
         self.beats = []
         self.ticks = []
         self.generation = score.generation
@@ -149,6 +153,7 @@ class Timeline(NoteSequence):
                                 a,b=(float(n.elem.get(key,''))*tick for key in ('attack','release'))
                                 if -.22<=a<=.075 and .012<=b-a<=.24 and at+a>=0:
                                     start,end=round(at+a,7),round(at+b,7)
+                                    fixed.add(n.uid)
                             except (ValueError,StopIteration):
                                 pass
                     if n.length and n.elem.get('release') is not None:
@@ -181,10 +186,32 @@ class Timeline(NoteSequence):
         if has_ornaments:
             from ornaments import realize
             self.ornaments = realize(score,contexts,tones,notes,self._partners)
-        from rapid import shape
-        self.rapid = shape(score,xml or getattr(score,'source',None),tones,self.starts,self.ornaments)
+        from rapid import recording, shape
+        source = xml or getattr(score,'source',None)
+        measured = None
+        if self.graces:
+            if articulation is None:
+                measured = recording(source,score)
+            else:
+                # During initial verification the new analysis files are not
+                # published yet. Use the rows for this exact in-memory edition.
+                measured = ({r['xml_index']:r for r in articulation if r.get('xml_index') is not None},
+                            [r for r in articulation if r.get('xml_index') is None])
+        self.rapid = shape(score,source,tones,self.starts,self.ornaments,
+                           measured[0] if measured is not None else None)
         from playback_marks import rolls, sustain
         self.rolls = rolls(score,tones,self.starts,self.rapid.keys() | self.ornaments.keys(),contexts)
+        if self.graces:
+            from grace_notes import realize
+            reserved = self.rapid.keys() | self.rolls.keys() | self.ornaments.keys() | self.glissandi.keys()
+            reserved.update(stop for stop,_,_ in self.glissandi.values())
+            self.grace_heads,self.grace_bars = realize(
+                score,tones,self.starts,self.graces,fixed,reserved,measured)
+            for uid,(a,_,key,v) in self.graces.items():
+                self.velocities[uid] = self.chords[uid][key] = v
+                bar = self.bar_at(self.starts[uid])
+                if self.starts[uid]==self.bars[bar] and a<self.bars[bar]:
+                    self.lead_ins[bar] = min(a,self.lead_ins.get(bar,a))
         if self.rapid or self.rolls or self.graces:
             # Keep printed positions for indexing. The cursor follows audible
             # attacks when a staggered pair was printed on a single beat.
@@ -211,7 +238,34 @@ class Timeline(NoteSequence):
         self.cues = [tuple(sorted(cues[t],key=lambda u:self.pitches[u] is None)) for t in self.cue_times]
         super().__init__(notes,self.duration,pedals=sustain(score,contexts,self.duration))
 
+    def bar_entry(self, index):
+        """Include anticipated graces only for an explicit jump by measure."""
+        return self.lead_ins.get(index,self.bars[index])
+
+    def entry_frames(self, pos):
+        """An explicit lead-in seek must not re-strike the previous bar's tail.
+
+        Keep notes tied through the downbeat. Only override the few frames
+        before it, so uninterrupted playback always uses the complete score.
+        """
+        bar = self.cursor_bar(pos)
+        if pos!=self.lead_ins.get(bar):return {}
+        first = self.frame_index(pos)
+        last = self.frame_index(self.bars[bar])
+        tail = self.frames[first].active.keys()-self.frames[first].attacks
+        tail -= self.frames[last].active.keys()-self.frames[last].attacks
+        adjusted = {}
+        for i in range(first,last):
+            f = self.frames[i]
+            tail.intersection_update(f.active)
+            tail.difference_update(f.attacks)
+            if not tail:break
+            keys = {k:v for k,v in f.active.items() if k not in tail}
+            adjusted[i] = Frame(keys,f.attacks,f.pedal,f.repedal)
+        return adjusted
+
     def sounding_start(self, uid):
+        if uid in self.grace_heads:return self.grace_heads[uid]
         if uid in self.rolls:return self.rolls[uid][0]
         if uid in self.graces:return self.graces[uid][0]
         return self.rapid[uid][0] if uid in self.rapid else self.starts[uid]
@@ -243,9 +297,16 @@ class Timeline(NoteSequence):
     def bar_at(self, pos):
         return max(0,bisect_right(self.bars,pos)-1)
 
+    def cursor_bar(self, pos):
+        """Follow a lead-in onto its printed page without changing the meter."""
+        bar = self.bar_at(pos)
+        if bar+1 in self.lead_ins and pos>=self.lead_ins[bar+1]:
+            return bar+1
+        return bar
+
     def location(self, pos):
-        bar = self.bar_at(min(pos,max(0.,self.duration-.0001)))
-        seconds = min(pos,self.written_end-.0001)-self.bars[bar]
+        bar = self.cursor_bar(min(pos,max(0.,self.duration-.0001)))
+        seconds = max(0.,min(pos,self.written_end-.0001)-self.bars[bar])
         tick,base,scale = next((x for x in reversed(self.ticks[bar]) if x[1]<=seconds),self.ticks[bar][0])
         beat = 1+int(max(0,tick+(seconds-base)/scale+.00001)/self.beats[bar])
         return bar,beat
@@ -280,6 +341,8 @@ class Piano:
             except (ValueError,OSError):
                 raise OSError('找不到音源副本或文件已更改，请重新导入。') from None
         self.settings = self.synth = self.driver = self.clock = None
+        self.endpoint = None
+        self.checked_at = 0.
         self.lib = lib = c.CDLL(str(home/'libfluidsynth-3.dll'))
 
         ptr, num, txt, val = c.c_void_p,c.c_int,c.c_char_p,c.c_double
@@ -305,6 +368,7 @@ class Piano:
         declare('fluid_synth_pitch_wheel_sens',num,ptr,num,num)
         declare('fluid_synth_pitch_bend',num,ptr,num,num)
         declare('fluid_synth_noteon',num,ptr,num,num,num)
+        declare('fluid_synth_get_active_voice_count',num,ptr)
         declare('fluid_synth_noteoff',num,ptr,num,num)
         declare('fluid_synth_cc',num,ptr,num,num,num)
         declare('fluid_synth_all_sounds_off',num,ptr,num)
@@ -357,20 +421,57 @@ class Piano:
             result.append((lib.fluid_preset_get_banknum(preset),lib.fluid_preset_get_num(preset),name))
         return result
 
+    def _ready(self):
+        # Driver creation can succeed before its first buffer is submitted.
+        # Check for a *new* buffer, including after speculative preparation.
+        if self.clock is None:return True
+        start=self.clock.tick()
+        until=monotonic()+.35
+        while monotonic()<until:
+            sleep(.004)
+            if self.clock.tick()!=start:
+                self.checked_at=monotonic()
+                return True
+        return False
+
+    def route_changed(self):
+        if not self.endpoint:return False
+        from audio_output import default_output
+        current=default_output()
+        return current is not None and current!=self.endpoint
+
     def connect(self):
-        if self.driver:return
-        # Register before opening the driver. Offline rendering and custom
-        # instruments implementing their own press/lift still work directly.
+        if self.driver:
+            # Chords, drags and rapid seeks share a recently verified stream.
+            if monotonic()-self.checked_at<.10:return
+            if not self.route_changed() and self._ready():return
+            self.disconnect()
+        # The bundled synth always uses the sample clock. Do not silently
+        # start a wall-clock run if its native sequencer failed to register.
         if type(self) is Piano and self.clock is None:
             from playback_clock import SynthClock
-            try:self.clock=SynthClock(self)
-            except (AttributeError,OSError):pass
+            self.clock=SynthClock(self)
+        from audio_output import default_output
+        endpoint=default_output()
         for name in (b'wasapi',b'dsound',b'waveout'):
             if self.lib.fluid_settings_setstr(self.settings,b'audio.driver',name)<0:
                 continue
             self.driver = self.lib.new_fluid_audio_driver(self.settings,self.synth)
-            if self.driver:return
-        raise OSError('没有可用的播放设备，请检查 Windows 音频输出后重试。')
+            if not self.driver:continue
+            if self._ready():
+                self.endpoint=endpoint
+                return
+            self.disconnect()
+        raise OSError('没有响应的播放设备，请检查 Windows 音频输出后重试。')
+
+    def reconnect(self):
+        # Reuse the synth, pending events, pedal and sample timer. The timer
+        # stops with the old driver and resumes at the same sample on the new one.
+        self.disconnect()
+        self.connect()
+
+    def sounding(self):
+        return self.lib.fluid_synth_get_active_voice_count(self.synth)>0
 
     def route(self,channel,key):
         if key<(21 if self.voice.path else 12):return channel+2,key+24
@@ -397,7 +498,8 @@ class Piano:
 
     def disconnect(self):
         if self.driver:self.lib.delete_fluid_audio_driver(self.driver)
-        self.driver = None
+        self.driver = self.endpoint = None
+        self.checked_at = 0.
 
     def close(self):
         self.disconnect()
@@ -417,14 +519,40 @@ class Run:
     origin: float | None = None
     error: str = ''
 
+    def __post_init__(self):
+        self._audio = None
+        self.retried = False
+        self.entry = self.line.entry_frames(self.offset) if isinstance(self.line,Timeline) else {}
+
+    def retry_from(self,position):
+        self.retried=True
+        self.origin=None
+        self.offset=position
+        self.entry=self.line.entry_frames(position) if isinstance(self.line,Timeline) else {}
+        self.sync_audio(position,0.)
+
+    def frame(self, index):
+        return self.entry.get(index,self.line.frames[index])
+
+    def sync_audio(self,rendered,interval):
+        # Publish one immutable snapshot. Qt never touches native pointers,
+        # and can interpolate only samples the renderer has actually consumed.
+        rendered=min(self.line.duration,rendered)
+        start=max(self.position(),rendered-interval*self.speed)
+        self._audio=(min(start,rendered),rendered,monotonic(),self.speed)
+
     def position(self):
+        audio=self._audio
+        if audio is not None:
+            start,limit,stamp,speed=audio
+            return min(limit,start+max(0.,monotonic()-stamp)*speed)
         if self.origin is None:return self.offset
         return min(self.line.duration,self.offset+max(0.,monotonic()-self.origin)*self.speed)
 
     def change_rate(self,speed):
         now=monotonic()
         if self.origin is not None and now>=self.origin:
-            self.offset=min(self.line.duration,self.offset+(now-self.origin)*self.speed)
+            self.offset=self.position()
             self.origin=now
         self.speed=speed
 
@@ -434,8 +562,9 @@ class Player:
     IDLE_RELEASE = 45.
     DEVICE_RELEASE = 8.
 
-    def __init__(self, on_error, factory=None, *, voice=Voice(), on_fallback=None):
+    def __init__(self, on_error, factory=None, *, voice=Voice(), on_fallback=None, on_notice=None):
         self.factory = factory or Piano
+        self.on_notice = on_notice
         self.voice = voice
         self.on_fallback = on_fallback
         self.queue = Queue()
@@ -550,11 +679,12 @@ class Player:
         return self.queue.get_nowait()
 
     def _loop(self, piano):
-        from playback_clock import ScheduledRun
+        from playback_clock import ScheduledRun,SilentStart
         try:
             run = None
             scheduled = None
             refill = 0.
+            next_notice = 0.
             pattern = None
             step = -1
             playing,preview = set(),()
@@ -600,7 +730,9 @@ class Player:
                             if piano is None:piano=self._open()
                             piano.connect()
                         except Exception:
-                            pass  # Retry, and surface errors, only on explicit playback.
+                            # Do not hand a half-initialized device to the first play.
+                            if piano:piano.close()
+                            piano=None
                         continue
                     if cmd=='adopt':
                         if piano and piano is not arg:
@@ -640,6 +772,13 @@ class Player:
                         if cmd!='start' and preview_id!=self.preview_id:continue
                         if cmd=='start':
                             if self.request is not arg:continue
+                            if (self.on_notice and type(piano) is Piano and piano.driver
+                                    and monotonic()>=next_notice):
+                                from audio_output import mixer_warning
+                                message=mixer_warning()
+                                next_notice=monotonic()+1.
+                                if self.request is not arg:continue
+                                if message:self.on_notice(arg,message)
                             run = arg
                             # A seek reconstructs just the keys held at its target.
                             if getattr(piano,'clock',None) is not None:
@@ -690,18 +829,24 @@ class Player:
                         # Do not silently coalesce repeated strikes of one key.
                         for i in range(index+1,last+1):
                             if self.request is not run:break
-                            frame = run.line.frames[i]
+                            frame = run.frame(i)
                             playing,pedal=play_frame(piano,playing,pedal,frame)
                             index=i
                         if index==len(run.line.times)-1:
                             run = None
                 except Exception as ex:
                     owner=arg if cmd=='start' else run
-                    if owner:owner.error=str(ex)
                     if piano:piano.close()
                     scheduled = None
                     piano,run,release,preview,playing,pattern = None,None,None,(),set(),None
                     if owner and self.request is not owner:continue
+                    if isinstance(ex,SilentStart) and owner and not owner.retried:
+                        # Retry a silent first attack with a fresh synth, not
+                        # just a new audio stream. Skip any introductory rests.
+                        owner.retry_from(ex.position)
+                        self.queue.put(('start',owner))
+                        continue
+                    if owner:owner.error=str(ex)
                     if cmd in ('preview','pattern') and preview_id!=self.preview_id and not owner:continue
                     self.on_error(str(ex))
         finally:

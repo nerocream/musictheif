@@ -22,9 +22,9 @@ def _same_layout(path,score):
     return original.spans==score.spans and identity(original)==identity(score)
 
 
-def _reference(xml, score):
+def _recording(xml, score):
     if not xml:
-        return {}
+        return {}, []
     from engine import checked
     from glissando import _attacks
     path = Path(xml)
@@ -37,54 +37,79 @@ def _reference(xml, score):
     elif path.name=='score.musicxml' and (base.name=='feedback' or base.parent.name=='revisions'):
         report = json.loads((base/'result.json').read_text('utf8'))
         if base.name=='feedback' and report.get('status')!='improved':
-            return {}
+            return {}, []
         checked(path,report['sha256'])
         mapping = report['note_ids']
         if len(mapping)!=sum(map(len,score.by_bar)) or len(set(mapping))!=len(mapping):
-            return {}
+            return {}, []
         if base.parent.name=='revisions':
             ignored=json.loads((base/'edits.json').read_text('utf8'))['measures']
             base=base.parent.parent
         else:
             base=base.parent
     elif path.name!='score.musicxml' and not fingers:
-        return {}
+        return {}, []
     work = base/'analysis'
     if not (work/'articulation.json').is_file():
-        return {}
+        return {}, []
     info = json.loads((work/'musical.json').read_text('utf8'))
     checked(base/'score.musicxml',info['xml_sha256'])
     if fingers and not _same_layout(base/'score.musicxml',score):
-        return {}
+        return {}, []
     if mapping is not None and report['base_xml']!=info['xml_sha256']:
-        return {}
+        return {}, []
     if getattr(score,'digest',info['xml_sha256'])!=info['xml_sha256']:
-        return {}
+        return {}, []
     # Recheck even on a cache hit. A user can replace a performance mid-session.
-    midi = checked(base/'performance.mid',info['midi_sha256'])
-    attacks = _attacks(midi,info['midi_sha256'])
-    measured = {}
-    for row in json.loads((work/'articulation.json').read_text('utf8')):
-        uid = row.get('xml_index')
-        if uid is None:
-            continue
+    attacks = _attacks(base/'performance.mid',info['midi_sha256'])
+    rows = json.loads((work/'articulation.json').read_text('utf8'))
+    measured, unused = {}, []
+    seen = set()
+    for row in rows:
         i = row['input_id']
-        if not isinstance(i,int) or not 0<=i<len(attacks):
+        if type(i)!=int or not 0<=i<len(attacks):
             continue
+        if i in seen:
+            return {}, []
+        seen.add(i)
         at,p,v = attacks[i]
         if not (p==row['midi'] and v==row['velocity'] and abs(at-row['onset_s'])<.0005):
             continue
-        measured[uid] = (at,p)
+        # Analysis JSON rounds to microseconds. Retain the MIDI attack itself
+        # so existing rapid passages keep their sample timing.
+        row['onset_s'] = at
+        uid = row.get('xml_index')
+        if uid is None:
+            unused.append(row)
+        elif uid in measured:
+            return {}, []
+        else:
+            measured[uid] = row
     result = {}
+    edits = getattr(score,'state',{}).get('measures',{})
     for bar,items in enumerate(score.by_bar):
-        if str(bar) in ignored:
+        if str(bar) in ignored or str(bar) in edits:
             continue
         for n in items:
             original = n.uid if mapping is None else mapping[n.uid]
             found = measured.get(original)
-            if found and found[1]==n.midi:
-                result[n.uid] = found[0]
-    return result
+            if found and found['midi']==n.midi:
+                result[n.uid] = found
+    return result, unused
+
+
+def recording(xml,score):
+    """Check the edition and recording once for both rapid passages and graces."""
+    try:
+        return _recording(xml,score)
+    except (OSError,ValueError,TypeError,IndexError,KeyError,ImportError,EOFError,AttributeError,
+            OverflowError,ET.ParseError):
+        return {}, []
+
+
+def _reference(xml,score):
+    rows,_ = recording(xml,score)
+    return {uid:r['onset_s'] for uid,r in rows.items()}
 
 
 def _streams(voice, measured):
@@ -161,7 +186,7 @@ def _positions(run, starts, measured):
     return fitted
 
 
-def shape(score, xml, tones, starts, reserved):
+def shape(score, xml, tones, starts, reserved, recording_rows=None):
     candidates = []
     edited = getattr(score,'state',{}).get('measures',{})
     for bar,items in enumerate(score.by_bar):
@@ -182,11 +207,8 @@ def shape(score, xml, tones, starts, reserved):
                 candidates.append(group)
     if not candidates:
         return {}
-    try:
-        measured = _reference(xml,score)
-    except (OSError,ValueError,TypeError,IndexError,KeyError,ImportError,EOFError,AttributeError,
-            OverflowError,ET.ParseError):
-        measured = {}
+    measured = (_reference(xml,score) if recording_rows is None else
+                {uid:r['onset_s'] for uid,r in recording_rows.items()})
     changed = {}
     for voice in candidates:
         for stream in _streams(voice,measured):

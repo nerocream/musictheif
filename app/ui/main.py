@@ -6,6 +6,7 @@ from PySide6.QtGui import QKeySequence,QShortcut
 from PySide6.QtWidgets import QMainWindow,QStackedWidget,QFileDialog
 from .common import *
 from .jobs import Jobs,QueuePanel
+from .job_request import desktop_options
 from .library import Home,Library,ALL_TYPES,file_filter,URL,parse,open_task
 from .api import ApiPage
 from .detail import Detail
@@ -243,10 +244,14 @@ class Window(QMainWindow):
         i=self.stack.currentIndex()
         if i==0:self.homepage.reload()
         elif i==2:self.collection.reload()
-        elif i==4 and self.detail.folder:
-            self.detail.load(self.detail.folder,keep=True)
-        elif i==5 and self.review_page and not self.review_page.busy_export:
-            self.review_page.reload()
+        elif i in (4,5):
+            try:
+                if i==4 and self.detail.folder:
+                    self.detail.load(self.detail.folder,keep=True)
+                elif i==5 and self.review_page and not self.review_page.busy_export:
+                    self.review_page.reload()
+            except (OSError,RuntimeError,ValueError) as ex:
+                warning(self,ex,'无法刷新乐谱')
 
     def home(self):self.show_page(0)
     def library(self):self.show_page(2)
@@ -277,16 +282,7 @@ class Window(QMainWindow):
                 else:
                     raise ValueError('无法导入 '+Path(src).name+'。请使用音视频、PDF、MIDI、MusicXML 或 B 站视频链接。')
             if not paths:return
-            options={'device':self.prefs.get('device','auto')}
-            if opts.get('action')=='retry':
-                options['compare']=self.prefs.get('compare',True)
-            else:
-                options.update(vision=self.prefs.get('vision',True),waterfall=self.prefs.get('waterfall',True),
-                               sheet=self.prefs['sheet'],
-                               compare=self.prefs.get('compare',True),
-                               cloud_music=self.prefs.get('cloud_music',False),
-                               feedback=self.prefs.get('feedback',True),reuse=self.prefs.get('reuse',True))
-            options.update(opts)
+            options=desktop_options(self.prefs,opts)
             first_index=len(self.jobs.tasks)
             for path in paths:
                 self.jobs.add(path,**options)

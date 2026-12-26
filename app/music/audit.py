@@ -119,4 +119,4 @@ def compare(line, rows, origin, *, limit=.160):
 
 def verify(file, rows, origin):
     from pianoplayer import Timeline
-    return compare(Timeline.printed(file),rows,float(origin))
+    return compare(Timeline.printed(file,articulation=rows),rows,float(origin))

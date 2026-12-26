@@ -7,6 +7,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
+    ['tests/test_worker_options.py'],
+    ['tests/test_task_contract.py'],
+    ['tests/test_audio_start.py'],
+    ['tests/test_player_resilience.py'],
     ['tests/test_bilibili_import.py'],
     ['tests/test_zip_install.py'],
     ['tests/test_editor_location.py'],

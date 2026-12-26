@@ -6,6 +6,7 @@ from .common import *
 from .piano import KeyboardDock
 from .livescore import LiveScore
 from .coverage import stamp
+from .project_info import project_details
 from .note_list import NoteList, row_of, suggestion, name
 
 from sources import can_fetch, temporary_video, verify_again
@@ -28,7 +29,7 @@ class Review(QWidget):
         self.folder=Path(folder)
         self.model=Score(self.folder)
         self.report=self.model.report
-        self.meta=load_json(self.folder/'run.json',{})
+        self.meta=project_details(self.folder)
         self.origin=self.meta.get('origin',{})
         self.has_picture=bool(self.model.has_video or self.model.bar_rows)
         self.available=bool(self.has_picture and not self.meta.get('video_removed')
@@ -631,7 +632,7 @@ class Review(QWidget):
     def jump(self,bar):
         if not 0<=bar<len(self.model.bars):return
         if (self.transport.page is self and self.transport.browsing and self.transport.line
-                and self.transport.line.bar_at(self.transport.position)==bar):
+                and self.transport.line.cursor_bar(self.transport.position)==bar):
             self.transport.resume_follow()
             return
         notes=[n for n in self.model.by_bar[bar] if n.visible]

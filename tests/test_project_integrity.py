@@ -13,7 +13,8 @@ import mido
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'app'))
-from tests.vision.test_ornaments import token
+sys.path.insert(1,str(ROOT/'tests/vision'))
+from test_ornaments import token
 import engrave
 from fingering.review import save_tables
 from music.scoremidi import PlaybackEdits

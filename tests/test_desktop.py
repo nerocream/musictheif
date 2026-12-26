@@ -11,6 +11,7 @@ import tkinter as tk
 
 rootpath=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(rootpath/'app'))
+sys.path.insert(1,str(Path(__file__).resolve().parent))
 from desktop import Studio
 from verify import verify
 from engine import MANIFEST, bundle
@@ -52,11 +53,12 @@ def main(work):
     summaries=[verify(r['target']) for r in rows[1:]]
     # Exercise both Open buttons without opening external windows.
     assert ui.pdf['state']=='normal' and ui.edit['state']=='normal'
-    with patch('desktop.os.startfile') as openfile, patch('desktop.subprocess.Popen') as popen:
+    with patch('desktop.os.startfile') as openfile, patch('desktop.launch_editor') as open_editor:
         ui.open('pdf')
         openfile.assert_called_once_with(rows[2]['target']/'score.pdf')
         ui.open('project')
-        assert popen.call_args.args[0][1].is_file()
+        open_editor.assert_called_once()
+        assert open_editor.call_args.args[1].is_file()
         ui.open('folder')
         assert openfile.call_args.args[0]==rows[2]['target']
     bad.write_bytes((rootpath/'tests/春日小练习.mid').read_bytes())

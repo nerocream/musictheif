@@ -116,7 +116,10 @@ def exercise(app,folder,images):
     tr=window.transport
     def play(line,offset,speed):
         clock.at=offset
-        return SimpleNamespace(line=line,position=lambda:clock.at)
+        from pianoplayer import Run
+        run=Run(line,offset,speed)
+        run.position=lambda:clock.at
+        return run
     tr.player.play=play
     tr.player.prepare=lambda:None
     try:

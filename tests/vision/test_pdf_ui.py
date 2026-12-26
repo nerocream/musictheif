@@ -128,8 +128,15 @@ def check(options, temp):
                 w.open_score(folder)
                 pump(350)
             w.show_review()
-            pump(500)
-            assert w.review_page.folder==folder and w.review_page.sheet.positions
+            assert w.review_page and w.review_page.folder==folder
+            # Engraving and painting are separate Qt events. A busy machine
+            # may still be in the first event after the old 500 ms deadline.
+            sheet=w.review_page.sheet
+            limit=time.perf_counter()+8
+            while not sheet.positions:
+                assert time.perf_counter()<limit,(sheet.message,sheet.range,sheet.timer.isActive())
+                pump(35)
+            assert w.review_page.folder==folder and sheet.positions
             w.show_score()
             pump()
             assert [fingerprint(p) for p in files]==protected

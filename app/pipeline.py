@@ -11,14 +11,19 @@ import re
 import shutil
 import sys
 import time
-from report_privacy import error_report,redacted
 import warnings
+
+# Isolated Python omits the script directory from the module search path.
+if __name__=='__main__':
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+
+from report_privacy import error_report,redacted
 
 import mido
 from engine import ROOT, DATA, MANIFEST, setup, transcribe_media, compose, fingerprint, publish_file
 from engrave import render
 from links import download, URL, score_title
-from sources import temporary_video,mark_released,can_fetch
+from sources import temporary_video,mark_released,can_fetch,project_video
 
 MIDI = {'.midi','.mid'}
 VIDEO = {'.mp4','.mov','.mkv','.avi','.webm','.m4v','.flv','.m4s','.ts'}
@@ -147,9 +152,11 @@ def process(src, *, base=DATA/"output", device='auto', title=None, emit=print,
         meta['fingering']=bool(visual)
         if not picture:
             emit('仅制作乐谱，已跳过画面识别和指法标注。')
-        if not (origin or {}).get('temporary') and ext in VIDEO:
-            stat=src.stat()
-            meta['source_stamp']=[stat.st_size,stat.st_mtime_ns]
+        if not (origin or {}).get('temporary'):
+            recording=picture or src
+            if recording.is_file():
+                stat=recording.stat()
+                meta['source_stamp' if recording==src else 'video_stamp']=[stat.st_size,stat.st_mtime_ns]
     def save():
         meta['elapsed_s'] = round(time.perf_counter()-started, 2)
         temp = folder/"run.partial.json"
@@ -476,11 +483,14 @@ def retry_vision(previous,*,base=None,device='auto',emit=print,cloud=None,offset
     from fingering.review import read_json,save_json
     old=Path(previous).resolve()
     original=read_json(old/'run.json')
+    if not isinstance(original,dict) or not isinstance(original.get('source'),str):
+        raise ValueError('任务缺少原始素材记录，请重新导入。')
+    for key in ('scene','vision','origin','music'):
+        if not isinstance(original.get(key),dict):original.pop(key,None)
     if original.get('sheet_only'):
         raise ValueError('本曲只有画面谱，没有可对齐的演奏击键。可开启指法后重新导入视频。')
     src=Path(original['source'])
-    video=Path((original.get('vision') or {}).get('video') or
-               (original.get('scene') or {}).get('video') or src)
+    video=project_video(original)
     if _acquired:
         video,origin=_acquired
         original.update(source=str(video),origin=origin)
@@ -493,9 +503,10 @@ def retry_vision(previous,*,base=None,device='auto',emit=print,cloud=None,offset
         return result
     if not video.is_file() or video.suffix.lower() not in VIDEO:
         raise ValueError('找不到原始视频，请重新选择视频文件。')
-    if not _acquired and original.get('source_stamp'):
+    expected=original.get('video_stamp') or original.get('source_stamp')
+    if not _acquired and expected:
         stamp=video.stat()
-        if [stamp.st_size,stamp.st_mtime_ns]!=original['source_stamp']:
+        if [stamp.st_size,stamp.st_mtime_ns]!=expected:
             raise ValueError('这份视频已更改，请勾选识别指法后重新导入。')
     mid=old/'performance.mid'
     if fingerprint(mid)!=original['performance']['sha256']:

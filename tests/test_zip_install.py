@@ -98,6 +98,47 @@ class Installer(unittest.TestCase):
             setup.copy_source(src, target)
         self.assertEqual((target / 'app/gui.py').read_bytes(), b'')
 
+    def test_interrupted_update_restores_the_complete_previous_code(self):
+        names = ['app/new.py', 'app/worker.py', 'app/pipeline.py']
+        src = self.root / 'source'
+        (src / 'app').mkdir(parents=True)
+        for name in names:
+            (src / name).write_bytes(b'next')
+        for fault in ('copy', 'replace', 'ok'):
+            with self.subTest(fault=fault):
+                root = self.root / fault
+                (root / 'app').mkdir(parents=True)
+                for name in names[1:]:
+                    (root / name).write_bytes(b'previous')
+                (root / 'unrelated.txt').write_bytes(b'keep')
+                copy = setup.shutil.copyfile
+                replace = setup.os.replace
+
+                def stage(source, dest, **kwargs):
+                    if fault == 'copy' and source == src / names[-1]:
+                        raise OSError('disk full')
+                    return copy(source, dest, **kwargs)
+
+                def publish(source, dest):
+                    if fault == 'replace' and dest == root / names[-1]:
+                        raise PermissionError('busy file')
+                    return replace(source, dest)
+
+                with patch.object(setup, 'sources', return_value=names), \
+                        patch.object(setup.shutil, 'copyfile', side_effect=stage), \
+                        patch.object(setup.os, 'replace', side_effect=publish):
+                    if fault == 'ok':
+                        setup.copy_source(src, root)
+                    else:
+                        with self.assertRaises(OSError):
+                            setup.copy_source(src, root)
+                self.assertEqual((root / 'unrelated.txt').read_bytes(), b'keep')
+                self.assertFalse(list(root.glob('.update-*')))
+                self.assertEqual((root / names[0]).exists(), fault == 'ok')
+                for name in names[1:]:
+                    expected = b'next' if fault == 'ok' else b'previous'
+                    self.assertEqual((root / name).read_bytes(), expected)
+
     def test_check_uses_disposable_profile_and_requires_success_marker(self):
         with patch.object(setup, 'ROOT', self.root), patch.object(setup, 'run') as run:
             with self.assertRaises(RuntimeError):
